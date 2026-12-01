@@ -55,208 +55,238 @@
     <div class="mb-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <div class="card px-5 py-5">
         <div class="mb-4 flex items-center justify-between">
-          <span class="text-xs font-medium text-slate-500">Total members</span><span class="stat-icon bg-brand-50 text-brand-600">
-            <svg class="icon">
-              <use href="#i-users" />
-            </svg>
-          </span>
-        </div>
-        <p class="text-[30px] font-bold leading-none tracking-tight text-slate-800">{{ total_members }}</p>
-        <p class="mt-3 flex items-center gap-1 text-[10px] text-slate-600">
-          <span class="font-semibold text-brand-600">+{{ this_month }}</span>
-          admitted this month
-        </p>
-      </div>
-      <div class="card px-5 py-5">
-        <div class="mb-4 flex items-center justify-between">
-          <span class="text-xs font-medium text-slate-500">Active members</span><span class="stat-icon bg-brand-50 text-brand-700">
-            <svg class="icon">
-              <use href="#i-shield" />
-            </svg>
-          </span>
-        </div>
-        <p class="text-[30px] font-bold leading-none tracking-tight text-slate-800">{{ active_members }}</p>
-        <p class="mt-3 text-[10px] text-slate-600">Currently part of your community</p>
-      </div>
-      {% if perms.members.view_district %}
-        <a href="{% url 'district_list' %}"
-           class="card px-5 py-5 hover:border-brand-100">
-          <div class="mb-4 flex items-center justify-between">
-            <span class="text-xs font-medium text-slate-500">Branches</span><span class="stat-icon bg-brand-50 text-brand-700">
-              <svg class="icon">
-                <use href="#i-pin" />
-              </svg>
-            </span>
-          </div>
-          <p class="text-[30px] font-bold leading-none tracking-tight text-slate-800">{{ district_count }}</p>
-          <p class="mt-3 flex items-center gap-1 text-[10px] text-slate-600">
-            Active branch master records
-            <svg class="icon ml-auto h-3 w-3">
-              <use href="#i-arrow" />
-            </svg>
-          </p>
-        </a>
-      {% endif %}
-      {% if perms.members.view_officelocation %}
-        <a href="{% url 'office_list' %}"
-           class="card px-5 py-5 hover:border-brand-100">
-          <div class="mb-4 flex items-center justify-between">
-            <span class="text-xs font-medium text-slate-500">Zonal offices</span><span class="stat-icon bg-accent-50 text-accent-700">
-              <svg class="icon">
-                <use href="#i-building" />
-              </svg>
-            </span>
-          </div>
-          <p class="text-[30px] font-bold leading-none tracking-tight text-slate-800">{{ office_count }}</p>
-          <p class="mt-3 flex items-center gap-1 text-[10px] text-slate-600">
-            Active offices across your branches
-            <svg class="icon ml-auto h-3 w-3">
-              <use href="#i-arrow" />
-            </svg>
-          </p>
-        </a>
-      {% endif %}
-    </div>
-    <div class="mb-7 grid gap-5 xl:grid-cols-5">
-      <section class="card xl:col-span-3">
-        <div class="card-heading border-0 pb-2">
-          <div>
-            <h2 class="section-title">Membership growth</h2>
-            <p class="mt-1 text-[11px] text-slate-600">New admissions over the last six months</p>
-          </div>
-          <span class="rounded-md border border-slate-200 px-2.5 py-1.5 text-[10px] text-slate-500">{{ chart_start|date:'M' }} – {{ today|date:'M Y' }}</span>
-        </div>
-        <div class="px-6 pb-5">
-          <div class="mb-3 flex items-baseline gap-2">
-            <span class="text-2xl font-bold text-slate-800">{{ chart_total }}</span><span class="text-[10px] text-slate-600">new members</span>
-          </div>
-          <div class="chart-grid flex h-[132px] items-end justify-around gap-5 border-b border-slate-100 px-3"
-               role="img"
-               aria-label="Admissions by month: {% for item in chart %}{{ item.label }} {{ item.count }}{% if not forloop.last %}, {% endif %}{% endfor %}">
-            {% for item in chart %}
-              <div class="group relative flex h-full w-full max-w-12 items-end justify-center">
-                <div class="bar-fill w-full {% if forloop.last %}current{% endif %}"
-                     style="height: {{ item.height }}%"
-                     title="{{ item.label }}: {{ item.count }} members"></div>
-                <span class="absolute bottom-full mb-1 text-[9px] text-slate-600">{{ item.count }}</span>
-              </div>
-            {% endfor %}
-          </div>
-          <div class="mt-2 flex justify-around gap-5 px-3">
-            {% for item in chart %}
-              <span class="w-full max-w-12 text-center text-[10px] text-slate-600">{{ item.label }}</span>
-            {% endfor %}
-          </div>
-          <p class="mt-4 flex items-center gap-1.5 text-[10px] text-slate-600">
-            <span class="h-2 w-2 rounded-sm bg-brand-500"></span>Members by
-            admission date
-          </p>
-        </div>
-      </section>
-      <section class="card xl:col-span-2">
-        <div class="card-heading border-0 pb-2">
-          <div>
-            <h2 class="section-title">Members by branch</h2>
-            <p class="mt-1 text-[11px] text-slate-600">Where your community comes together</p>
-          </div>
-          <svg class="icon h-4 w-4 text-slate-300">
-            <use href="#i-pin" />
-          </svg>
-        </div>
-        {% if districts %}
-          <div class="space-y-4 px-6 py-4">
-            {% for district in districts %}
-              <div>
-                <div class="mb-1.5 flex justify-between text-[11px]">
-                  {% if perms.members.view_member %}
-                    <a class="font-medium text-slate-600 hover:text-brand-600"
-                       href="{% url 'member_list' %}?district={{ district.pk }}">{{ district.name }}</a>
-                  {% endif %}
-                  <span class="text-slate-600"><span class="mr-2 font-semibold text-slate-600">{{ district.member_count }}</span>{{ district.percent }}%</span>
-                </div>
-                <div class="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                  <div class="h-full rounded-full bg-brand-600"
-                       style="width: {{ district.percent }}%"></div>
-                </div>
-              </div>
-            {% endfor %}
-          </div>
-        {% else %}
-          <div class="flex h-[221px] flex-col items-center justify-center px-6 text-center">
-            <span class="empty-icon h-11 w-11">
-              <svg class="icon">
-                <use href="#i-pin" />
-              </svg>
-            </span>
-            <p class="text-xs font-semibold text-slate-600">Your community starts here</p>
-            <p class="mt-2 max-w-56 text-[11px] leading-5 text-slate-600">
-              Register your first member to see your branch distribution.
-            </p>
-            {% if perms.members.add_member %}
-              <a href="{% url 'member_create' %}" class="text-link mt-4">Register a member
-                <svg class="icon h-3 w-3">
-                  <use href="#i-arrow" />
-                </svg>
-              </a>
+          <span class="text-xs font-medium text-slate-500">
+            {% if migration_count %}
+              Registered members
+            {% else %}
+              Total members
             {% endif %}
-          </div>
-        {% endif %}
-      </section>
+          </span><span class="stat-icon bg-brand-50 text-brand-600">
+          <svg class="icon">
+            <use href="#i-users" />
+          </svg>
+        </span>
+      </div>
+      <p class="text-[30px] font-bold leading-none tracking-tight text-slate-800">{{ total_members }}</p>
+      <p class="mt-3 flex items-center gap-1 text-[10px] text-slate-600">
+        <span class="font-semibold text-brand-600">+{{ this_month }}</span>
+        admitted this month
+      </p>
+      {% if migration_count %}
+        <a class="text-link mt-3 text-xs"
+           href="{% url 'member_migration_list' %}">{{ migration_count }} imported profiles awaiting completion</a>
+      {% endif %}
     </div>
-    <section class="card">
+    <div class="card px-5 py-5">
+      <div class="mb-4 flex items-center justify-between">
+        <span class="text-xs font-medium text-slate-500">Active members</span><span class="stat-icon bg-brand-50 text-brand-700">
+          <svg class="icon">
+            <use href="#i-shield" />
+          </svg>
+        </span>
+      </div>
+      <p class="text-[30px] font-bold leading-none tracking-tight text-slate-800">{{ active_members }}</p>
+      <p class="mt-3 text-[10px] text-slate-600">Currently part of your community</p>
+    </div>
+    {% if perms.members.view_district %}
+      <a href="{% url 'district_list' %}"
+         class="card px-5 py-5 hover:border-brand-100">
+        <div class="mb-4 flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500">Branches</span><span class="stat-icon bg-brand-50 text-brand-700">
+            <svg class="icon">
+              <use href="#i-pin" />
+            </svg>
+          </span>
+        </div>
+        <p class="text-[30px] font-bold leading-none tracking-tight text-slate-800">{{ district_count }}</p>
+        <p class="mt-3 flex items-center gap-1 text-[10px] text-slate-600">
+          Active branch master records
+          <svg class="icon ml-auto h-3 w-3">
+            <use href="#i-arrow" />
+          </svg>
+        </p>
+      </a>
+    {% endif %}
+    {% if perms.members.view_officelocation %}
+      <a href="{% url 'office_list' %}"
+         class="card px-5 py-5 hover:border-brand-100">
+        <div class="mb-4 flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500">Zonal offices</span><span class="stat-icon bg-accent-50 text-accent-700">
+            <svg class="icon">
+              <use href="#i-building" />
+            </svg>
+          </span>
+        </div>
+        <p class="text-[30px] font-bold leading-none tracking-tight text-slate-800">{{ office_count }}</p>
+        <p class="mt-3 flex items-center gap-1 text-[10px] text-slate-600">
+          Active offices across your branches
+          <svg class="icon ml-auto h-3 w-3">
+            <use href="#i-arrow" />
+          </svg>
+        </p>
+      </a>
+    {% endif %}
+  </div>
+  {% if user.is_superuser %}
+    <section class="card mb-7">
       <div class="card-heading">
         <div>
-          <h2 class="section-title">Recently registered</h2>
-          <p class="mt-1 text-[11px] text-slate-600">The newest faces in your member community.</p>
+          <h2 class="section-title">
+            Members with missing information <span class="text-brand-600">({{ migration_count }})</span>
+          </h2>
+          <p class="mt-1 text-[11px] text-slate-600">
+            Imported members stay here until their required information is completed and registration is saved.
+          </p>
         </div>
-        {% if perms.members.view_member %}
-          <a href="{% url 'member_list' %}" class="text-link">View all members
-            <svg class="icon h-3.5 w-3.5">
-              <use href="#i-arrow" />
-            </svg>
-          </a>
-        {% endif %}
+        <a href="{% url 'member_migration_list' %}" class="text-link">View all incomplete members</a>
       </div>
-      {% if recent_members %}
-        <div class="overflow-x-auto">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Member</th>
-                <th>Branch</th>
-                <th>Zonal office</th>
-                <th>Admitted</th>
-                <th>Status</th>
-                <th>
-                  <span class="sr-only">View</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {% include 'components/member_rows.html' with member_rows=recent_members %}
-            </tbody>
-          </table>
+      {% if migration_members %}
+        {% include 'members/member_migration_rows.html' with migration_rows=migration_members %}
+      {% else %}
+        <p class="px-6 py-5 text-sm text-slate-600">No imported members are waiting for completion.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+  <div class="mb-7 grid gap-5 xl:grid-cols-5">
+    <section class="card xl:col-span-3">
+      <div class="card-heading border-0 pb-2">
+        <div>
+          <h2 class="section-title">Membership growth</h2>
+          <p class="mt-1 text-[11px] text-slate-600">New admissions over the last six months</p>
+        </div>
+        <span class="rounded-md border border-slate-200 px-2.5 py-1.5 text-[10px] text-slate-500">{{ chart_start|date:'M' }} – {{ today|date:'M Y' }}</span>
+      </div>
+      <div class="px-6 pb-5">
+        <div class="mb-3 flex items-baseline gap-2">
+          <span class="text-2xl font-bold text-slate-800">{{ chart_total }}</span><span class="text-[10px] text-slate-600">new members</span>
+        </div>
+        <div class="chart-grid flex h-[132px] items-end justify-around gap-5 border-b border-slate-100 px-3"
+             role="img"
+             aria-label="Admissions by month: {% for item in chart %}{{ item.label }} {{ item.count }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+          {% for item in chart %}
+            <div class="group relative flex h-full w-full max-w-12 items-end justify-center">
+              <div class="bar-fill w-full {% if forloop.last %}current{% endif %}"
+                   style="height: {{ item.height }}%"
+                   title="{{ item.label }}: {{ item.count }} members"></div>
+              <span class="absolute bottom-full mb-1 text-[9px] text-slate-600">{{ item.count }}</span>
+            </div>
+          {% endfor %}
+        </div>
+        <div class="mt-2 flex justify-around gap-5 px-3">
+          {% for item in chart %}
+            <span class="w-full max-w-12 text-center text-[10px] text-slate-600">{{ item.label }}</span>
+          {% endfor %}
+        </div>
+        <p class="mt-4 flex items-center gap-1.5 text-[10px] text-slate-600">
+          <span class="h-2 w-2 rounded-sm bg-brand-500"></span>Members by
+          admission date
+        </p>
+      </div>
+    </section>
+    <section class="card xl:col-span-2">
+      <div class="card-heading border-0 pb-2">
+        <div>
+          <h2 class="section-title">Members by branch</h2>
+          <p class="mt-1 text-[11px] text-slate-600">Where your community comes together</p>
+        </div>
+        <svg class="icon h-4 w-4 text-slate-300">
+          <use href="#i-pin" />
+        </svg>
+      </div>
+      {% if districts %}
+        <div class="space-y-4 px-6 py-4">
+          {% for district in districts %}
+            <div>
+              <div class="mb-1.5 flex justify-between text-[11px]">
+                {% if perms.members.view_member %}
+                  <a class="font-medium text-slate-600 hover:text-brand-600"
+                     href="{% url 'member_list' %}?district={{ district.pk }}">{{ district.name }}</a>
+                {% endif %}
+                <span class="text-slate-600"><span class="mr-2 font-semibold text-slate-600">{{ district.member_count }}</span>{{ district.percent }}%</span>
+              </div>
+              <div class="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div class="h-full rounded-full bg-brand-600"
+                     style="width: {{ district.percent }}%"></div>
+              </div>
+            </div>
+          {% endfor %}
         </div>
       {% else %}
-        <div class="empty-state py-10">
-          <span class="empty-icon">
-            <svg class="icon h-6 w-6">
-              <use href="#i-users" />
+        <div class="flex h-[221px] flex-col items-center justify-center px-6 text-center">
+          <span class="empty-icon h-11 w-11">
+            <svg class="icon">
+              <use href="#i-pin" />
             </svg>
           </span>
-          <h3 class="text-sm font-semibold text-slate-700">Make room for your first member</h3>
-          <p class="muted mt-1 max-w-sm text-xs">
-            Start with a zonal office, then bring your people into one organized
-            workspace.
+          <p class="text-xs font-semibold text-slate-600">Your community starts here</p>
+          <p class="mt-2 max-w-56 text-[11px] leading-5 text-slate-600">
+            Register your first member to see your branch distribution.
           </p>
-          {% if perms.members.add_officelocation %}
-            <a href="{% url 'office_create' %}" class="btn btn-primary mt-5">
-              <svg class="icon h-4 w-4">
-                <use href="#i-plus" />
+          {% if perms.members.add_member %}
+            <a href="{% url 'member_create' %}" class="text-link mt-4">Register a member
+              <svg class="icon h-3 w-3">
+                <use href="#i-arrow" />
               </svg>
-            Set up an office</a>
+            </a>
           {% endif %}
         </div>
       {% endif %}
     </section>
-  {% endblock %}
+  </div>
+  <section class="card">
+    <div class="card-heading">
+      <div>
+        <h2 class="section-title">Recently registered</h2>
+        <p class="mt-1 text-[11px] text-slate-600">The newest faces in your member community.</p>
+      </div>
+      {% if perms.members.view_member %}
+        <a href="{% url 'member_list' %}" class="text-link">View all members
+          <svg class="icon h-3.5 w-3.5">
+            <use href="#i-arrow" />
+          </svg>
+        </a>
+      {% endif %}
+    </div>
+    {% if recent_members %}
+      <div class="overflow-x-auto">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Branch</th>
+              <th>Zonal office</th>
+              <th>Admitted</th>
+              <th>Status</th>
+              <th>
+                <span class="sr-only">View</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {% include 'components/member_rows.html' with member_rows=recent_members %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state py-10">
+        <span class="empty-icon">
+          <svg class="icon h-6 w-6">
+            <use href="#i-users" />
+          </svg>
+        </span>
+        <h3 class="text-sm font-semibold text-slate-700">Make room for your first member</h3>
+        <p class="muted mt-1 max-w-sm text-xs">
+          Start with a zonal office, then bring your people into one organized
+          workspace.
+        </p>
+        {% if perms.members.add_officelocation %}
+          <a href="{% url 'office_create' %}" class="btn btn-primary mt-5">
+            <svg class="icon h-4 w-4">
+              <use href="#i-plus" />
+            </svg>
+          Set up an office</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}

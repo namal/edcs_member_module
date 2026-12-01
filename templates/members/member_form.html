@@ -1,12 +1,14 @@
 {% extends 'base.html' %}
 
 {% block content %}
-  <a href="{% if perms.members.view_member %}{% if member %}{% url 'member_detail' member.pk %}{% else %}{% url 'member_list' %}{% endif %}{% else %}{% url 'dashboard' %}{% endif %}"
+  <a href="{% if migration_record %}{% url 'member_migration_list' %}{% elif perms.members.view_member %}{% if member %}{% url 'member_detail' member.pk %}{% else %}{% url 'member_list' %}{% endif %}{% else %}{% url 'dashboard' %}{% endif %}"
      class="mb-5 inline-flex items-center gap-2 text-xs text-slate-600 hover:text-brand-600">
     <svg class="icon h-3.5 w-3.5">
       <use href="#i-back" />
     </svg>
-    {% if not perms.members.view_member %}
+    {% if migration_record %}
+      Back to incomplete members
+    {% elif not perms.members.view_member %}
       Back to workspace
     {% elif member %}
       Back to profile
@@ -16,7 +18,9 @@
   </a>
   <div class="mb-7">
     <h1 class="page-title">
-      {% if member %}
+      {% if migration_record %}
+        Complete imported member information
+      {% elif member %}
         A few details to update
       {% else %}
         Welcome someone new
@@ -32,6 +36,34 @@
       Fields marked <span class="text-brand-600">*</span> are required.
     </p>
   </div>
+  {% if migration_record %}
+    <section class="card mb-7 px-6 py-5">
+      <h2 class="section-title">Imported member {{ migration_record.member_no }}</h2>
+      <p class="muted mt-2">
+        Save incomplete details as you collect them. This member stays on the dashboard until registration is completed. Activation follows the membership approval workflow.
+      </p>
+      <p class="mt-3 text-sm text-slate-700">
+        <strong>Still missing:</strong> {{ migration_record.missing_fields|join:', '|default:'Required details entered; validate and complete registration.' }}
+      </p>
+      <details class="mt-3 text-xs text-slate-600">
+        <summary class="cursor-pointer font-semibold">Original CSV values and review notes</summary>
+        <p class="mt-2">
+          {{ migration_record.source_file }}, row {{ migration_record.source_row }}. Original values are retained for reference.
+        </p>
+        {% for issue in migration_record.import_issues %}<p class="mt-2 text-amber-800">{{ issue }}</p>{% endfor %}
+        <dl class="mt-3">
+          {% for name, value in migration_record.source_data.items %}
+            {% if value %}
+              <dt class="mt-2 font-semibold">{{ name }}</dt>
+              <dd>
+                {{ value }}
+              </dd>
+            {% endif %}
+          {% endfor %}
+        </dl>
+      </details>
+    </section>
+  {% endif %}
   {% if not has_offices %}
     <div class="alert border-amber-200 bg-accent-50 text-amber-800">
       <svg class="icon mt-0.5">
@@ -151,8 +183,15 @@
             Check the details before saving.
           </p>
           <div class="flex gap-2">
-            <a href="{% if perms.members.view_member %}{% if member %}{% url 'member_detail' member.pk %}{% else %}{% url 'member_list' %}{% endif %}{% else %}{% url 'dashboard' %}{% endif %}"
+            <a href="{% if migration_record %}{% url 'member_migration_list' %}{% elif perms.members.view_member %}{% if member %}{% url 'member_detail' member.pk %}{% else %}{% url 'member_list' %}{% endif %}{% else %}{% url 'dashboard' %}{% endif %}"
                class="btn btn-secondary">Cancel</a>
+            {% if migration_record %}
+              <button type="submit"
+                      name="migration_action"
+                      value="save_draft"
+                      formnovalidate
+                      class="btn btn-secondary">Save incomplete details</button>
+            {% endif %}
             <button class="btn btn-primary"
                     data-submit-label="Saving…"
                     name="next_step"
@@ -160,7 +199,9 @@
               <svg class="icon h-4 w-4">
                 <use href="#i-check" />
               </svg>
-              {% if member %}
+              {% if migration_record %}
+                Complete registration &amp; request activation
+              {% elif member %}
                 Save changes
               {% else %}
                 Register &amp; request activation

@@ -672,6 +672,70 @@ class Member(models.Model):
             return result
 
 
+class MemberMigrationRecord(models.Model):
+    """Keep partial legacy profiles until normal registration can validate them."""
+
+    member_no = models.CharField(max_length=30, unique=True)
+    full_name = models.CharField(max_length=200)
+    data = models.JSONField(default=dict)
+    source_data = models.JSONField(default=dict)
+    source_file = models.CharField(max_length=255)
+    source_row = models.PositiveIntegerField()
+    import_issues = models.JSONField(default=list)
+    member = models.OneToOneField(
+        Member,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="migration_record",
+    )
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["member_no", "pk"]
+
+    def __str__(self):
+        return f"{self.member_no} · {self.full_name}"
+
+    @property
+    def missing_fields(self):
+        from .member_migration import REQUIRED_FIELDS
+
+        return [label for name, label in REQUIRED_FIELDS if not self.data.get(name)]
+
+
+class CSVImportBatch(models.Model):
+    class Status(models.TextChoices):
+        PREVIEW = "preview", "Ready to import"
+        INVALID = "invalid", "Needs correction"
+        IMPORTED = "imported", "Imported"
+
+    target = models.CharField(max_length=40)
+    mode = models.CharField(max_length=20)
+    filename = models.CharField(max_length=255)
+    file_sha256 = models.CharField(max_length=64)
+    payload = models.JSONField(default=dict)
+    row_count = models.PositiveIntegerField()
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.PREVIEW
+    )
+    summary = models.JSONField(default=dict)
+    errors = models.JSONField(default=list)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="csv_imports"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    imported_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+    def __str__(self):
+        return f"CSV import {self.pk}: {self.filename}"
+
+
 class PaymentType(models.Model):
     class InterestFrequency(models.TextChoices):
         DAILY = "daily", "Daily (every day)"

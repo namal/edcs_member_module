@@ -225,6 +225,14 @@
                 <use href="#i-grid" />
               </svg>
             Control center<span class="ml-auto h-1.5 w-1.5 rounded-full bg-accent-500"></span></a>
+            <a class="nav-link {% if section == 'csv_imports' %}active{% endif %}"
+               href="{% url 'csv_import_list' %}"
+               {% if section == 'csv_imports' %}aria-current="page"{% endif %}>
+              <svg class="icon">
+                <use href="#i-grid" />
+              </svg>
+              CSV imports
+            </a>
             <a class="nav-link {% if section == 'users' %}active{% endif %}"
                href="{% url 'access_users' %}"
                {% if section == 'users' %}aria-current="page"{% endif %}>
@@ -378,20 +386,18 @@
             <svg class="icon h-3 w-3">
               <use href="#i-lock" />
             </svg>
-          Fully Owned by 
-          <a href="mailto:namal.spencer@gmail.com" class="hover:text-blue-600 hover:underline transition-colors">
-              Namal Spencer
-          </a> 
-          EDCS.
+            Fully Owned by
+            <a href="mailto:namal.spencer@gmail.com"
+               class="hover:text-blue-600 hover:underline transition-colors">Namal Spencer</a>
+            EDCS.
 
-          <span>
-              Contact : 
-              <a href="tel:+94777555532" class="hover:text-blue-600 hover:underline transition-colors">
-                  077 7555 532
-              </a>
-          </span>
-        </footer>
-      </main>
-    </div>
-  </body>
-</html>
+            <span>
+              Contact :
+              <a href="tel:+94777555532"
+                 class="hover:text-blue-600 hover:underline transition-colors">077 7555 532</a>
+            </span>
+          </footer>
+        </main>
+      </div>
+    </body>
+  </html>

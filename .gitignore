@@ -10,3 +10,4 @@ test-results/
 .DS_Store
 .interest-scheduler.log
 .interest-scheduler.lock
+.backups/

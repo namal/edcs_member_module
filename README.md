@@ -15,6 +15,70 @@ Open **http://127.0.0.1:8000/**. Sign in with the initial administrator credenti
 
 Sessions expire after 15 minutes of inactivity and use cookies that expire when the browser closes. Set `SESSION_IDLE_TIMEOUT` in `.env` to change the inactivity limit in seconds, then restart Django. Keyboard, pointer, touch and scroll activity across open tabs keeps the session alive, including while filling in a form. Idle pages return to sign-in automatically; the server also rejects expired sessions when JavaScript is unavailable. Authenticated responses are marked as non-cacheable. Browsers configured to restore their previous session may restore session cookies after closing; the inactivity limit still applies. Closing a single tab does not sign out other open tabs.
 
+## Legacy member CSV migration
+
+Administrators can use **Administration → CSV imports** (`/admin/csv-imports/`) to
+select a member or master table, download its CSV template, preview an uploaded file
+and confirm the import. Supported master tables are branches, zonal offices,
+subdivisions, departments, lagers, genders, payment types, child deposit types and
+Fix Deposit rules. Financial posting and approval tables use their existing workflows.
+Uploads accept CSV and Excel `.xlsx` files, up to 5 MB and 10,000 rows. CSV supports
+UTF-8 and BOM-marked UTF-16 with comma, semicolon or tab separators. Excel uses the
+active worksheet and preserves native date cells, numeric identifiers and formatted
+leading zeros. Paste formulas as calculated values before uploading; formula cells
+are reported rather than silently imported as blanks. Reference columns such as
+`district_id` use existing database row IDs.
+
+**Add new records** rejects conflicting identifiers. **Add or update matching
+records** matches member numbers, master codes or type/rule names; an existing `id`
+can also identify a master record. Omitted columns preserve existing values when
+updating; explicit blank values clear the corresponding field. Master imports use
+the same validation as their normal entry forms. A failing row rolls back the entire
+import. Preview results and confirmed imports are retained in import history, and
+confirming the same import twice does not duplicate its records.
+
+For members, **Replace incomplete members** replaces only unregistered migration
+records and retains a downloadable JSON backup including draft progress. Registered
+members, financial records, master data and users are preserved. Member dates accept
+ISO dates/timestamps, `YYYY/MM/DD`, `YYYY.MM.DD` and day-first slash/hyphen dates;
+invalid dates remain empty for correction. Original source values are retained.
+Incomplete member rows are accepted even when location, birth date, title or other
+required profile information is missing. Only member number and full name are needed
+to identify a member for import. Empty spreadsheet cells and omitted trailing CSV
+cells remain blank while all supplied values are saved. Import previews and results
+show field-by-field coverage. The current member table displays saved birth dates,
+admission dates, mobile numbers and office addresses, with links to finish each
+profile. Dashboard reminders persist until normal registration succeeds.
+
+Import a CSV with database column headers (including `member_no` and `full_name`):
+
+```bash
+python manage.py migrate
+python manage.py import_member_csv members_member_fields.csv --dry-run
+python manage.py import_member_csv members_member_fields.csv
+```
+
+Partial profiles are stored in `members_membermigrationrecord`. Administrators see
+**Members with missing information** on the dashboard and at `/members/migration/`.
+Open **Complete information**, fill the available details, and choose **Save incomplete
+details** to save progress. Choose **Complete registration & request activation** once
+the required registration fields are ready. This creates the member in
+`members_member`, initializes its ledger and submits the normal activation request
+atomically. The row leaves the incomplete list only after successful registration.
+Optional fields such as salary, subdivision, office/home phone and
+pension date do not block completion. Members without known branch/ledger assignments
+are visible only to administrators.
+
+The importer skips completely blank rows, normalizes gender/NIC case and title
+spelling (for example, `Mr` → `Mr.`), restores the
+leading zero on nine-digit phone numbers and treats phone `0` as missing. Invalid
+dates are left empty for correction; original CSV values and review notes are retained
+on each record. Duplicate NIC/computer values are flagged for review and the regular
+registration form enforces uniqueness. No birth dates, locations or active statuses
+are invented. IDs, generated fields, timestamps and workflow flags are not imported.
+Repeating the same import preserves saved progress; conflicting imports or member
+numbers that already exist abort the entire import without changing records.
+
 ## Users, roles and permissions
 
 Only active superusers can open the control center, **Users & access**, and **Roles & permissions**. Staff status alone does not grant workspace access. Existing users, passwords and assigned permissions are retained.

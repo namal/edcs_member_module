@@ -315,7 +315,7 @@ class MemberForm(StyledModelForm):
             "Enter the member's office address manually."
         )
         self.fields["nic_no"].help_text = "12 digits, or 9 digits followed by V / X."
-        self.fields["computer_no"].help_text = "Optional. Must be unique when provided."
+        self.fields["computer_no"].help_text = "Required. Must be unique."
         self.scope_fields()
 
     def clean_member_no(self):
@@ -359,6 +359,59 @@ class MemberForm(StyledModelForm):
                 "maintenance_officer"
             )
         return super().save(commit=commit)
+
+
+class MigrationMemberForm(forms.Form):
+    """Validate entered fields while allowing an unfinished profile to be saved."""
+
+    def __init__(self, *args, initial=None, user=None, **kwargs):
+        super().__init__(*args, initial=initial, **kwargs)
+        member_form = MemberForm(*args, initial=initial, user=user, **kwargs)
+        self.user = user
+        self.instance = member_form.instance
+        self.fields = member_form.fields
+        self.initial = member_form.initial
+        if not self.is_bound:
+            from .member_identity import retirement_date, short_name
+
+            self.initial["short_name"] = short_name(
+                self.initial.get("full_name", ""), self.initial.get("title", "")
+            )
+            try:
+                birth = forms.DateField(required=False).clean(
+                    self.initial.get("date_of_birth")
+                )
+            except forms.ValidationError:
+                birth = None
+            self.initial["expected_retirement_date"] = (
+                retirement_date(birth, self.instance.retirement_age)
+                if birth and birth <= timezone.localdate()
+                else None
+            )
+        # Keep the dependent choices derived by MemberForm (including department
+        # location and the lager's assigned officer).
+        self.data = member_form.data
+        if self.is_bound:
+            for field in self.fields.values():
+                field.required = False
+        self.fields["full_name"].required = True
+        self.fields["member_no"].disabled = True
+
+    def member_data(self):
+        data = {}
+        for name in MemberForm.Meta.fields:
+            if name not in self.cleaned_data or name in {
+                "province",
+                "province_short_name",
+                "status",
+            }:
+                continue
+            value = self.cleaned_data[name]
+            value = getattr(value, "pk", value)
+            if hasattr(value, "isoformat"):
+                value = value.isoformat()
+            data[name] = str(value) if value is not None else ""
+        return data
 
 
 class DistrictForm(StyledModelForm):

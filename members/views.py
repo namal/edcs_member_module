@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.core.paginator import Paginator
 from django.db.models import Count, Q, Sum
@@ -21,6 +21,7 @@ from .forms import (
     GenderForm,
     LagerForm,
     MemberForm,
+    MigrationMemberForm,
     OfficeLocationForm,
     SchoolForm,
     SubdivisionForm,
@@ -33,6 +34,7 @@ from .models import (
     Lager,
     Member,
     MemberAuditEvent,
+    MemberMigrationRecord,
     OfficeLocation,
     OpeningBalance,
     PaymentPlan,
@@ -316,6 +318,16 @@ def dashboard(request):
             "chart_start": months[0],
             "districts": districts,
             "today": today,
+            "migration_count": (
+                MemberMigrationRecord.objects.filter(member__isnull=True).count()
+                if request.user.is_superuser
+                else 0
+            ),
+            "migration_members": (
+                MemberMigrationRecord.objects.filter(member__isnull=True)[:5]
+                if request.user.is_superuser
+                else []
+            ),
         },
     )
 
@@ -365,19 +377,51 @@ def member_list(request):
 
 
 @login_required
-def member_form(request, pk=None):
+@transaction.atomic
+def member_form(request, pk=None, migration_pk=None):
     require_permission(request.user, Member, "change" if pk is not None else "add")
+    migration_record = None
+    if migration_pk is not None:
+        if not request.user.is_active or not request.user.is_superuser:
+            raise PermissionDenied
+        records = MemberMigrationRecord.objects.all()
+        if request.method == "POST":
+            records = records.select_for_update()
+        migration_record = get_object_or_404(records, pk=migration_pk)
+        if migration_record.member_id:
+            return redirect("member_detail", pk=migration_record.member_id)
     member = (
         get_object_or_404(district_records(request.user, Member), pk=pk)
         if pk is not None
         else None
     )
-    form = MemberForm(
-        request.POST if request.method == "POST" else None,
-        instance=member,
-        user=request.user,
+    saving_draft = (
+        migration_record and request.POST.get("migration_action") == "save_draft"
     )
+    form_class = (
+        MigrationMemberForm
+        if saving_draft or (migration_record and request.method != "POST")
+        else MemberForm
+    )
+    form_kwargs = {"instance": member} if form_class is MemberForm else {}
+    form = form_class(
+        request.POST if request.method == "POST" else None,
+        user=request.user,
+        initial=migration_record.data if migration_record else None,
+        **form_kwargs,
+    )
+    if migration_record:
+        form.fields["member_no"].disabled = True
     if request.method == "POST" and form.is_valid():
+        if saving_draft:
+            migration_record.data = form.member_data()
+            migration_record.full_name = form.cleaned_data["full_name"].strip()
+            migration_record.save(update_fields=["data", "full_name", "updated_at"])
+            messages.success(
+                request,
+                "Progress saved. This member remains on the dashboard until registration is complete.",
+            )
+            return redirect("member_migration_edit", migration_pk=migration_record.pk)
         if pk is None:
             from .status_services import submit_status_request
 
@@ -393,6 +437,12 @@ def member_form(request, pk=None):
                         timezone.localdate(),
                         registration=True,
                     )
+                    if migration_record:
+                        migration_record.member = member
+                        migration_record.completed_at = timezone.now()
+                        migration_record.save(
+                            update_fields=["member", "completed_at", "updated_at"]
+                        )
             except ValidationError as error:
                 form.instance.pk = None
                 form.instance._state.adding = True
@@ -426,6 +476,7 @@ def member_form(request, pk=None):
             "title": "Edit member" if pk is not None else "Register member",
             "form": form,
             "member": member,
+            "migration_record": migration_record,
             "today": timezone.localdate(),
             "has_offices": district_records(request.user, OfficeLocation)
             .filter(is_active=True, district__is_active=True)
@@ -434,6 +485,33 @@ def member_form(request, pk=None):
             **location_context(form),
         },
     )
+
+
+@login_required
+def member_migration_list(request):
+    # Imported rows have no reliable location/ledger assignment yet. Only an
+    # administrator can see them until regular registration establishes scope.
+    if not request.user.is_active or not request.user.is_superuser:
+        raise PermissionDenied
+    records = MemberMigrationRecord.objects.filter(member__isnull=True)
+    query = request.GET.get("q", "").strip()
+    if query:
+        records = records.filter(
+            Q(member_no__icontains=query)
+            | Q(full_name__icontains=query)
+            | Q(data__nic_no__icontains=query)
+            | Q(data__computer_no__icontains=query)
+        )
+    context = {
+        "section": "members",
+        "title": "Members with missing information",
+        "migration_count": MemberMigrationRecord.objects.filter(
+            member__isnull=True
+        ).count(),
+        "query": query,
+        **paginated(request, records),
+    }
+    return render(request, "members/member_migration_list.html", context)
 
 
 @login_required

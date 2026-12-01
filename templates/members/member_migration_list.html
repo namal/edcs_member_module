@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  <a href="{% url 'dashboard' %}" class="text-link">Back to dashboard</a>
+  <div class="mb-7 mt-5">
+    <h1 class="page-title">Members with missing information</h1>
+    <p class="muted mt-2">
+      {{ migration_count }} imported members await completion. Save details gradually, then complete registration when all required information is available.
+    </p>
+    <p class="muted mt-2">Salary, subdivision, office/home phone and pension date remain optional.</p>
+  </div>
+  <section class="card">
+    <form method="get" class="flex flex-wrap gap-3 px-6 py-5">
+      <label for="migration-search" class="sr-only">Search imported members</label>
+      <input id="migration-search"
+             class="field-input"
+             type="search"
+             name="q"
+             value="{{ query }}"
+             placeholder="Member number, name, NIC or computer number">
+      <button class="btn btn-secondary" type="submit">Search</button>
+    </form>
+    {% if page_obj %}
+      {% include 'members/member_migration_rows.html' with migration_rows=page_obj %}
+    {% else %}
+      <p class="px-6 py-5 text-sm text-slate-600">No incomplete members found.</p>
+    {% endif %}
+    {% include 'components/pagination.html' %}
+  </section>
+{% endblock %}

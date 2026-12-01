@@ -21,6 +21,14 @@ from . import (
 
 urlpatterns = [
     path(
+        "members/migration/", views.member_migration_list, name="member_migration_list"
+    ),
+    path(
+        "members/migration/<int:migration_pk>/",
+        views.member_form,
+        name="member_migration_edit",
+    ),
+    path(
         "membership-status/", status_views.member_status_list, name="member_status_list"
     ),
     path(
