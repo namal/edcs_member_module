@@ -1,4 +1,4 @@
-"""Mandatory workflow approval for membership status changes."""
+"""Record membership status changes and apply them on their effective dates."""
 
 import hashlib
 from datetime import datetime, time
@@ -8,11 +8,9 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError, ObjectDoesNotExist
 from django.db import transaction, IntegrityError
 from django.db.models import Q
-from django.urls import reverse
 from django.utils import timezone
 
 from . import models as m
-from .approval_services import audit, hierarchy_snapshot, save_request
 from .ledger_tracking import ledger_actor, officer_identity
 from .status_models import status_write
 
@@ -48,8 +46,7 @@ def guard_status_change(member):
     if status_write.get():
         return
     actor = ledger_actor.get()
-    # Existing status changes always need approval; trusted legacy imports can
-    # still create an initial member outside the HTTP registration workflow.
+    # Retain reason and period history for status changes, without approval levels.
     if member.pk:
         previous = (
             m.Member.objects.filter(pk=member.pk)
@@ -67,11 +64,9 @@ def guard_status_change(member):
         ):
             raise ValidationError(
                 {
-                    "status": "Use Membership Status and higher-level approval to activate, inactivate or reactivate a member."
+                    "status": "Use Membership Status to record activation, inactivation or reactivation with a reason."
                 }
             )
-    elif actor is not None and member.status != "pending":
-        raise ValidationError({"status": "New members must await activation approval."})
 
 
 def visible_status_requests(user):
@@ -92,47 +87,7 @@ def visible_status_requests(user):
             if user.has_perm("members.add_member")
             else Q(pk__in=[])
         )
-    reviewer = Q(pk__in=[])
-    if user.has_perm("members.change_memberstatusrequest"):
-        reviewer = Q(approval__steps__contains=[{"approvers": [{"id": user.pk}]}])
-    return rows.filter(owned | reviewer)
-
-
-def approval_policy(requester):
-    policy = (
-        m.ApprovalHierarchy.objects.select_for_update()
-        .filter(module=MODULE, action="change", is_active=True)
-        .first()
-    )
-    if policy is None:
-        raise ValidationError(
-            "An administrator must configure an active Membership Status approval hierarchy before this request can be submitted."
-        )
-    steps = hierarchy_snapshot(policy)["levels"]
-    for step in steps:
-        allowed = []
-        for person in step["approvers"]:
-            reviewer = (
-                get_user_model().objects.filter(pk=person["id"], is_active=True).first()
-            )
-            if (
-                reviewer
-                and (
-                    reviewer.pk != requester.pk
-                    or step.get("allow_self_approval", False)
-                )
-                and (
-                    reviewer.is_superuser
-                    or reviewer.has_perm("members.change_memberstatusrequest")
-                )
-            ):
-                allowed.append(person)
-        step["approvers"] = allowed
-    if not steps or any(not step["approvers"] for step in steps):
-        raise ValidationError(
-            "Each Membership Status approval level needs an active, authorized reviewer. Requester approval also requires the level's explicit self-approval setting. Ask an administrator to finish the hierarchy."
-        )
-    return policy, steps
+    return rows.filter(owned)
 
 
 def validated_documents(files):
@@ -217,14 +172,13 @@ def submit_status_request(
         raise PermissionDenied("This member is outside your assigned Lager access.")
     if member.status_requests.filter(state__in=["pending", "scheduled"]).exists():
         raise ValidationError(
-            "This member already has an awaiting-approval or scheduled status request."
+            "This member already has a pending or scheduled status change."
         )
     ledger = member.ledgers.filter(status="active").first()
     if ledger is None:
         raise ValidationError(
             "The member must have an active ledger page before submitting a status request."
         )
-    policy, steps = approval_policy(actor)
     documents = validated_documents(list(files))
     identity = {
         "member_no": member.member_no,
@@ -257,57 +211,12 @@ def submit_status_request(
         )
         for document in documents:
             m.MemberStatusDocument.objects.create(request=request, **document)
-        steps[0]["access_lager_id"] = member.lager_id
-        steps[0]["access_member_id"] = member.pk
-        record = m.ApprovalRequest(
-            hierarchy=policy,
-            hierarchy_name=policy.name,
-            hierarchy_version=policy.version,
-            module=MODULE,
-            action="change",
-            description=str(request),
-            requested_by=actor,
-            requester_name=name,
-            requester_epf=epf,
-            steps=steps,
-            view_name="member_status_detail",
-            view_kwargs={"pk": request.pk},
-            target_model=request._meta.label_lower,
-            target_id=request.pk,
-            deduplication_key=hashlib.sha256(request.reference.encode()).hexdigest(),
-            summary=[
-                {"label": label, "value": str(value)}
-                for label, value in [
-                    ("Membership number", member.member_no),
-                    ("Member name", member.full_name),
-                    ("District / Branch", identity["district"]),
-                    ("Zonal office", identity["zonal_office"]),
-                    ("Ledger Code", identity["ledger_code"]),
-                    ("Current membership status", identity["current_status"]),
-                    ("Requested action", request.get_kind_display()),
-                    ("Reason", request.reason_label),
-                    ("Detailed reason", request.description),
-                    ("Requested effective date", effective_date),
-                    ("Supporting documents", len(documents)),
-                    ("Requested by", name),
-                    (
-                        "Request date and time",
-                        timezone.localtime(request.requested_at).isoformat(),
-                    ),
-                ]
-            ],
-        )
-        save_request(record)
-        request.approval = record
-        request.save(update_fields=["approval"])
-        audit(
-            actor,
-            policy,
-            "submitted",
-            record=record,
-            reason=request.description,
-            details={"membership_request": request.reference},
-        )
+        if effective_date > timezone.localdate():
+            request.state = "scheduled"
+            request.outcome = "Scheduled for the requested effective date."
+            request.save(update_fields=["state", "outcome"])
+        else:
+            _apply_status(request, actor)
     finally:
         ledger_actor.reset(actor_token)
         status_write.reset(token)
@@ -407,42 +316,9 @@ def _apply_status(request, actor):
 
 @transaction.atomic
 def approve_status_request(record, actor):
-    from .approval_services import execution, decision_rights
-
-    context = execution.get()
-    if (
-        not context
-        or context["record"].pk != record.pk
-        or context.get("deciding_actor") != getattr(actor, "pk", None)
-    ):
-        raise PermissionDenied(
-            "Use the higher-level approval workflow to apply membership status."
-        )
-    request = m.MemberStatusRequest.objects.select_for_update().get(approval=record)
-    if (
-        request.state != "pending"
-        or actor is None
-        or not decision_rights(actor, record)["approve"]
-    ):
-        raise ValidationError(
-            "This pending request must be approved according to its configured workflow levels."
-        )
-    _current_member(request)
-    token, actor_token = status_write.set(True), ledger_actor.set(actor)
-    try:
-        request.approved_by = actor
-        request.approved_at = timezone.now()
-        request.save(update_fields=["approved_by", "approved_at"])
-        if request.requested_effective_date > timezone.localdate():
-            request.state = "scheduled"
-            request.outcome = "Approved. The membership status will change on or after the requested date; actual application time is retained."
-            request.save(update_fields=["state", "outcome"])
-        else:
-            _apply_status(request, actor)
-    finally:
-        ledger_actor.reset(actor_token)
-        status_write.reset(token)
-    return reverse("member_status_detail", args=[request.pk])
+    raise PermissionDenied(
+        "Workflow approvals are retired. Use Membership Status to record a change."
+    )
 
 
 def sync_approval_outcome(record, actor):
@@ -477,12 +353,12 @@ def apply_due_status_requests(limit=100):
             if request.state != "scheduled":
                 continue
             token, actor_token = status_write.set(True), ledger_actor.set(
-                request.approved_by
+                request.requested_by
             )
             try:
                 try:
                     with transaction.atomic():
-                        _apply_status(request, request.approved_by)
+                        _apply_status(request, request.requested_by)
                 except (
                     ValidationError,
                     PermissionDenied,

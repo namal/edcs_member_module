@@ -7,7 +7,7 @@
       <h1 class="page-title">
         Member balances<span class="text-brand-600">.</span>
       </h1>
-      <p class="muted mt-2">Final amounts for each member and payment type, including saved opening balances.</p>
+      <p class="muted mt-2">Final amounts for each member and subaccount, including saved opening balances.</p>
     </div>
     <div class="flex flex-wrap gap-3">
       <a class="btn btn-secondary" href="{% url 'member_balance' %}">Member balance inquiry</a>
@@ -31,7 +31,7 @@
         {% include 'components/field.html' with field=form.payment_type %}
       </div>
       <p class="field-help my-5">
-        Leave member or payment type blank to include all. Use a single date or a date range. With no end date, the final balance is shown through today.
+        Leave member or subaccount blank to include all. Use a single date or a date range. With no end date, the final balance is shown through today.
       </p>
       <div class="grid gap-5 sm:grid-cols-3">
         {% include 'components/field.html' with field=form.date %}
@@ -75,7 +75,7 @@
     </div>
     <section class="card">
       <div class="card-heading">
-        <h2 class="section-title">Balances by member and payment type</h2>
+        <h2 class="section-title">Balances by member and subaccount</h2>
         <span class="badge bg-brand-50 text-brand-700">LKR</span>
       </div>
       <div class="overflow-x-auto">
@@ -83,7 +83,7 @@
           <thead>
             <tr>
               <th>Member</th>
-              <th>Payment type</th>
+              <th>Subaccount</th>
               <th>Starting balance</th>
               <th>Debit</th>
               <th>Credit</th>
@@ -137,7 +137,7 @@
       {% include 'components/pagination.html' %}
     </section>
     <p class="field-help mt-4">
-      Final balance = starting balance + credits − debits. Earlier amounts are brought forward, so changing the date range does not reset the balance to zero. Each payment type's saved opening date is its starting point when an opening amount exists.
+      Final balance = starting balance + credits − debits. Earlier amounts are brought forward, so changing the date range does not reset the balance to zero. Each subaccount's saved opening date is its starting point when an opening amount exists.
     </p>
   {% endif %}
 {% endblock %}

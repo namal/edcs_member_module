@@ -195,10 +195,10 @@ class DistrictAccessTests(TestCase):
         response = self.client.post(reverse("member_create"), self.member_payload())
         saved = Member.objects.get(member_no="ACCESS-NEW")
         self.assertEqual(saved.district, self.districts[0])
-        self.assertEqual(saved.status, "pending")
+        self.assertEqual(saved.status, "active")
         self.assertRedirects(
             response,
-            reverse("member_status_detail", args=[saved.status_requests.get().pk]),
+            reverse("member_detail", args=[saved.pk]),
         )
 
     def test_member_edit_cannot_move_record_to_unassigned_district(self):

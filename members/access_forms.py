@@ -3,13 +3,13 @@ from django.contrib.auth import get_user_model, password_validation
 from django.contrib.auth.models import Group, Permission
 from django.db import transaction
 
-from .permissions import ACTIONS, MODULES, MODULE_ACTIONS
+from .permissions import ACTIONS, MODULES, MODULE_ACTIONS, permission_name
 from .models import District, OfficeLocation, LedgerOfficerProfile, MemberLedger
 
 
 def workspace_permissions():
     codenames = [
-        f"{action}_{model._meta.model_name}"
+        permission_name(model, action).split(".", 1)[1]
         for model, *_ in MODULES
         for action in MODULE_ACTIONS.get(model, ACTIONS)
     ]
@@ -52,13 +52,15 @@ class AccessFormMixin:
                 "cells": [
                     {
                         "id": (
-                            catalog[f"{action}_{model._meta.model_name}"].pk
+                            catalog[permission_name(model, action).split(".", 1)[1]].pk
                             if action in MODULE_ACTIONS.get(model, ACTIONS)
                             else None
                         ),
                         "label": f"{action.capitalize()} {label.lower()}",
                         "checked": action in MODULE_ACTIONS.get(model, ACTIONS)
-                        and str(catalog[f"{action}_{model._meta.model_name}"].pk)
+                        and str(
+                            catalog[permission_name(model, action).split(".", 1)[1]].pk
+                        )
                         in selected,
                     }
                     for action in ACTIONS

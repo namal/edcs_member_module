@@ -11,7 +11,6 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods
 
 from . import models as m
-from .approval_services import decision_rights
 from .permissions import district_records, require_permission
 from .status_forms import MemberStatusForm
 from .status_services import submit_status_request, visible_status_requests
@@ -45,9 +44,6 @@ def member_status_list(request):
             "title": "Membership Status",
             "section": "membership_status",
             "states": m.MemberStatusRequest.State.choices,
-            "status_policy": m.ApprovalHierarchy.objects.filter(
-                module="memberstatusrequest", action="change", is_active=True
-            ).first(),
             **paginated(request, rows),
         },
     )
@@ -87,14 +83,14 @@ def member_status_create(request):
         else:
             messages.success(
                 request,
-                f"{record.reference} submitted. Membership status remains unchanged until configured workflow approvals and the effective date.",
+                f"{record.reference}: membership status change {record.get_state_display().lower()}.",
             )
             return redirect("member_status_detail", pk=record.pk)
     return render(
         request,
         "membership_status/form.html",
         {
-            "title": "Request membership status change",
+            "title": "Change membership status",
             "section": "membership_status",
             "form": form,
             "selected_member": form.selected_member,
@@ -124,7 +120,7 @@ def member_status_detail(request, pk):
             "periods": record.member.active_periods.select_related(
                 "ledger", "opened_by_request", "closed_by_request"
             ),
-            "rights": decision_rights(request.user, record.approval),
+            "rights": {},
         },
     )
 

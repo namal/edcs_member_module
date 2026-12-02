@@ -81,16 +81,12 @@ def contribution_list(request):
         else:
             get_object_or_404(district_records(request.user, Member), pk=member)
             rows = rows.filter(member_id=member)
-    pending = visible_requests(request.user).filter(
-        view_name="contribution_create", status="pending"
-    )[:25]
     return render(
         request,
         "contributions/list.html",
         {
             "title": "Member contributions",
             "section": "payment_transactions",
-            "pending": pending,
             **paginated(request, rows),
         },
     )

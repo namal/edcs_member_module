@@ -297,19 +297,24 @@ class OfficeLocationAdmin(admin.ModelAdmin):
 @admin.register(Member)
 class MemberAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
-        return False  # Registration must create an independent activation request.
+        return False  # Registration uses the scoped workspace form.
 
     def formfield_for_dbfield(self, db_field, request, **kwargs):
-        if db_field.name == "gender":
-            from .models import Gender
+        if db_field.name == "title":
+            from .models import Title
 
             kwargs.pop("request", None)
             return forms.ChoiceField(
                 choices=[
-                    ("", "Select a gender"),
-                    *Gender.objects.values_list("code", "name"),
+                    ("", "Select a title"),
+                    *(
+                        (name, name)
+                        for name in Title.objects.values_list("name", flat=True)
+                    ),
                 ]
             )
+        if db_field.name == "gender":
+            return forms.ChoiceField(choices=Member.Gender.choices)
         return super().formfield_for_dbfield(db_field, request, **kwargs)
 
     list_display = [
@@ -325,8 +330,10 @@ class MemberAdmin(admin.ModelAdmin):
     search_fields = ["member_no", "full_name", "short_name", "nic_no", "computer_no"]
     readonly_fields = [
         "short_name",
+        "member_admitted_date",
         "retirement_age",
         "expected_retirement_date",
+        "retirement_date",
         "status",
     ]
     list_select_related = [
@@ -401,6 +408,8 @@ class LagerAdmin(admin.ModelAdmin):
 @admin.register(PaymentType)
 class PaymentTypeAdmin(admin.ModelAdmin):
     list_display = [
+        "account_type",
+        "branch",
         "name",
         "interest_rate",
         "interest_period_display",
@@ -551,11 +560,11 @@ class PermanentLedgerAdmin(admin.ModelAdmin):
         return False
 
 
-from .models import Gender, MemberAuditEvent
+from .models import Title, MemberAuditEvent
 
 
-@admin.register(Gender)
-class GenderAdmin(admin.ModelAdmin):
+@admin.register(Title)
+class TitleAdmin(admin.ModelAdmin):
     list_display = ["name", "code", "sort_order", "is_active"]
     search_fields = ["name", "code"]
 
@@ -630,8 +639,6 @@ class ApprovalRequestAdmin(PermanentLedgerAdmin):
     search_fields = ["reference", "requester_name", "description"]
 
 
-admin.site.register(ApprovalHierarchy, PermanentLedgerAdmin)
-admin.site.register(ApprovalLevel, PermanentLedgerAdmin)
 admin.site.register(ApprovalAuditEvent, PermanentLedgerAdmin)
 
 from .contribution_models import PaymentReceipt, PaymentReceiptAllocation
@@ -644,3 +651,42 @@ admin.site.register(AuditLog, PermanentLedgerAdmin)
 from .year_end_models import FinancialYearClosing
 
 admin.site.register(FinancialYearClosing, PermanentLedgerAdmin)
+
+
+from .models import AccountType
+
+
+@admin.register(AccountType)
+class AccountTypeAdmin(admin.ModelAdmin):
+    list_display = ["code", "name", "kind", "create_interest_payable", "is_active"]
+    list_filter = ["kind", "is_active"]
+    search_fields = ["code", "name"]
+
+
+from .models import DepartmentType
+
+
+@admin.register(DepartmentType)
+class DepartmentTypeAdmin(admin.ModelAdmin):
+    list_display = ["name", "is_active"]
+    search_fields = ["name"]
+
+
+from .models import DepositInterestQuarter
+
+
+@admin.register(DepositInterestQuarter)
+class DepositInterestQuarterAdmin(PermanentLedgerAdmin):
+    list_display = [
+        "member",
+        "payment_type",
+        "payable_account",
+        "period_start",
+        "period_end",
+        "eligible_months",
+        "annual_rate",
+        "interest",
+        "posted_at",
+    ]
+    list_filter = ["period_start", "payment_type"]
+    search_fields = ["member__member_no", "member__full_name", "payment_type__name"]

@@ -234,9 +234,11 @@ class DepositInterestTests(TestCase):
             totals[(self.other.pk, self.payment_type.pk)], Decimal("60.00")
         )
 
-    def test_before_account_opening_zero_month_reduces_quarter_minimum_to_zero(self):
+    def test_before_account_opening_zero_month_is_excluded_and_rate_is_prorated(self):
         self.opening("1000", day=date(2026, 2, 15))
-        self.assertEqual(self.report()[0]["record"].quarters[0]["interest"], "0.00")
+        quarter = self.report()[0]["record"].quarters[0]
+        self.assertEqual(quarter["interest"], "13.33")
+        self.assertEqual(quarter["eligible_months"], 2)
 
     def test_negative_minimum_does_not_charge_negative_interest(self):
         self.opening("100")

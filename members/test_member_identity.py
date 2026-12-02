@@ -60,7 +60,7 @@ class MemberIdentityTests(TestCase):
     def test_retirement_age_is_60_and_birth_changes_recalculate_expected_date(self):
         member = self.member(date_of_birth="1990-05-14")
         self.assertEqual(member.retirement_age, 60)
-        self.assertEqual(member.expected_retirement_date, date(2050, 5, 14))
+        self.assertEqual(member.expected_retirement_date, date(2050, 5, 2))
         self.assertIsNone(member.pension_date)
         member.date_of_birth = date(1980, 6, 20)
         member.save(update_fields=["date_of_birth"])
@@ -92,15 +92,18 @@ class MemberIdentityTests(TestCase):
         member = form.save()
         self.assertEqual(member.short_name, "Mr. N. Perera")
         self.assertEqual(member.retirement_age, 60)
-        self.assertEqual(member.expected_retirement_date, date(2050, 1, 1))
-        self.assertIn(
-            "date_of_birth",
-            MemberForm(
-                self.payload(
-                    date_of_birth=(timezone.localdate() + timedelta(days=1)).isoformat()
-                )
-            ).errors,
+        self.assertEqual(member.expected_retirement_date, date(2050, 5, 2))
+        # A new NIC supplies the birth date even if the browser submits a different date.
+        derived = MemberForm(
+            self.payload(
+                member_no="M-NIC",
+                computer_no="NIC-OTHER",
+                nic_no="199012345679",
+                date_of_birth=(timezone.localdate() + timedelta(days=1)).isoformat(),
+            )
         )
+        self.assertTrue(derived.is_valid(), derived.errors)
+        self.assertEqual(derived.cleaned_data["date_of_birth"], date(1990, 5, 2))
         self.assertIn("title", MemberForm(self.payload(title="Invalid")).errors)
 
     def test_invalid_form_keeps_generated_previews_without_javascript(self):
@@ -128,7 +131,7 @@ class MemberIdentityTests(TestCase):
         member.refresh_from_db()
         self.assertEqual(member.pension_date, date(2025, 5, 15))
         self.assertEqual(member.status, Member.Status.RETIRED)
-        self.assertEqual(member.expected_retirement_date, date(2050, 1, 1))
+        self.assertEqual(member.expected_retirement_date, date(2050, 5, 2))
         self.assertIsNotNone(member.lager_id)
 
     def test_retirement_cannot_rewrite_a_posted_interest_year(self):
@@ -207,4 +210,4 @@ class MemberIdentityTests(TestCase):
             )
         )
         self.assertEqual(rows[0]["Short Name"], "Mrs. N. Perera")
-        self.assertEqual(rows[0]["Expected Retirement Date"], "2050-01-01")
+        self.assertEqual(rows[0]["Expected Retirement Date"], "2050-05-02")

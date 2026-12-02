@@ -156,7 +156,25 @@ class Subdivision(models.Model):
                 )
 
 
+class DepartmentType(models.Model):
+    name = models.CharField(max_length=120, unique=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
 class School(models.Model):
+    department_type = models.ForeignKey(
+        DepartmentType,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="departments",
+    )
     district = models.ForeignKey(
         District,
         verbose_name="Branch",
@@ -299,7 +317,7 @@ class Lager(models.Model):
             return super().save(*args, **kwargs)
 
 
-class Gender(models.Model):
+class Title(models.Model):
     code = models.SlugField(max_length=15, unique=True)
     name = models.CharField(max_length=100, unique=True)
     sort_order = models.PositiveSmallIntegerField(default=0)
@@ -318,9 +336,16 @@ class Gender(models.Model):
             self.pk
             and type(self).objects.filter(pk=self.pk).exclude(code=self.code).exists()
         ):
-            raise ValidationError(
-                {"code": "Gender codes cannot be changed. Edit the name instead."}
-            )
+            raise ValidationError({"code": "Title codes cannot be changed."})
+        if self.pk:
+            previous = type(self).objects.get(pk=self.pk)
+            if (
+                previous.name != self.name
+                and Member.objects.filter(title=previous.name).exists()
+            ):
+                raise ValidationError(
+                    {"name": "This title is used by members. Add a new title instead."}
+                )
 
     def save(self, *args, **kwargs):
         self.clean()
@@ -421,7 +446,8 @@ class Member(models.Model):
     computer_no = models.CharField(
         "Computer number", max_length=30, unique=True, null=True
     )
-    title = models.CharField("Title / Salutation", max_length=5, choices=Title.choices)
+    title = models.CharField("Title / Salutation", max_length=100)
+    compare_name = models.CharField("Computer name", max_length=600, blank=True)
     full_name = models.CharField(max_length=200)
     short_name = models.CharField(
         "Short Name", max_length=600, blank=True, editable=False
@@ -429,6 +455,14 @@ class Member(models.Model):
     date_of_birth = models.DateField("Date of birth", null=True)
     retirement_age = models.PositiveSmallIntegerField(default=60, editable=False)
     expected_retirement_date = models.DateField(null=True, blank=True, editable=False)
+    retirement_date = models.DateField(
+        "Retirement date",
+        null=True,
+        blank=True,
+        editable=False,
+        help_text="Recorded retirement date, or date of birth plus 60 years.",
+    )
+    email_address = models.EmailField("Email address", blank=True)
     salary = models.DecimalField(
         "Monthly salary (LKR)",
         max_digits=12,
@@ -445,10 +479,19 @@ class Member(models.Model):
     phone_mobile = models.CharField(
         "Mobile phone", max_length=22, validators=[phone_validator]
     )
+    whatapp_number = models.CharField(
+        "WhatsApp number", max_length=22, blank=True, validators=[phone_validator]
+    )
     phone_home = models.CharField(
         "Home phone", max_length=22, blank=True, validators=[phone_validator]
     )
     admit_date = models.DateField("Admission date", default=timezone.localdate)
+    member_admitted_date = models.DateField(
+        "Board admission date",
+        null=True,
+        blank=True,
+        help_text="Filled by the separate Board Approval form.",
+    )
     gender = models.CharField(max_length=15)
     nic_no = models.CharField(
         "NIC number", max_length=12, unique=True, validators=[nic_validator]
@@ -481,12 +524,13 @@ class Member(models.Model):
         return f"{self.member_no} · {self.full_name}"
 
     def get_gender_display(self):
-        return (
-            Gender.objects.filter(code=self.gender)
-            .values_list("name", flat=True)
-            .first()
-            or self.gender
-        )
+        return dict(self.Gender.choices).get(self.gender, self.gender)
+
+    @property
+    def computer_name_matches(self):
+        from .member_identity import names_match
+
+        return names_match(self.compare_name, self.short_name)
 
     @property
     def initials(self):
@@ -495,14 +539,35 @@ class Member(models.Model):
     def update_generated_fields(self):
         from .member_identity import retirement_date, short_name
 
+        previous = (
+            type(self)
+            .objects.filter(pk=self.pk)
+            .values("short_name", "compare_name")
+            .first()
+            if self.pk
+            else None
+        )
         self.short_name = short_name(self.full_name, self.title)
+        if not self.compare_name.strip() or (
+            previous
+            and self.compare_name == previous["compare_name"]
+            and previous["compare_name"] == previous["short_name"]
+        ):
+            self.compare_name = self.short_name
         birth_field = self._meta.get_field("date_of_birth")
         self.date_of_birth = birth_field.to_python(self.date_of_birth)
         self.expected_retirement_date = retirement_date(
             self.date_of_birth, self.retirement_age
         )
+        self.retirement_date = (
+            self._meta.get_field("pension_date").to_python(self.pension_date)
+            or self.expected_retirement_date
+        )
 
     def validate_retirement(self):
+        from .board_models import guard_admission_date
+
+        guard_admission_date(self)
         errors = {}
         if self.date_of_birth and self.date_of_birth > timezone.localdate():
             errors["date_of_birth"] = "Date of birth cannot be in the future."
@@ -528,20 +593,26 @@ class Member(models.Model):
 
         guard_member_pension(self)
         errors = {}
-        if self.gender:
-            previous_gender = (
+        if (
+            self.gender
+            and self.gender not in self.Gender.values
+            and not type(self).objects.filter(pk=self.pk, gender=self.gender).exists()
+        ):
+            errors["gender"] = "Choose a valid gender."
+        if self.title:
+            previous_title = (
                 type(self)
                 .objects.filter(pk=self.pk)
-                .values_list("gender", flat=True)
+                .values_list("title", flat=True)
                 .first()
                 if self.pk
                 else None
             )
-            genders = Gender.objects.filter(code=self.gender)
-            if self.gender != previous_gender:
-                genders = genders.filter(is_active=True)
-            if not genders.exists():
-                errors["gender"] = "Choose an active gender from master data."
+            titles = Title.objects.filter(name=self.title)
+            if self.title != previous_title:
+                titles = titles.filter(is_active=True)
+            if not titles.exists():
+                errors["title"] = "Choose an active title from master data."
         self.nic_no = self.nic_no.strip().upper()
         self.member_no = self.member_no.strip().upper()
         self.computer_no = (
@@ -625,9 +696,11 @@ class Member(models.Model):
         if kwargs.get("update_fields") is not None:
             fields = set(kwargs["update_fields"])
             if fields.intersection({"full_name", "title"}):
-                fields.add("short_name")
+                fields.update({"short_name", "compare_name"})
             if fields.intersection({"date_of_birth", "retirement_age"}):
                 fields.add("expected_retirement_date")
+            if fields.intersection({"date_of_birth", "retirement_age", "pension_date"}):
+                fields.add("retirement_date")
             kwargs["update_fields"] = fields
         with transaction.atomic():
             from .member_audit import record_member_change, snapshot
@@ -736,7 +809,45 @@ class CSVImportBatch(models.Model):
         return f"CSV import {self.pk}: {self.filename}"
 
 
+from .account_models import AccountType
+
+
 class PaymentType(models.Model):
+    # Retain the historical model identity and foreign keys for existing ledgers.
+    # New code can use the public SubAccount alias below.
+    account_type = models.ForeignKey(
+        AccountType,
+        on_delete=models.PROTECT,
+        related_name="sub_accounts",
+        null=True,
+        blank=True,
+    )
+    branch = models.ForeignKey(
+        District,
+        on_delete=models.PROTECT,
+        related_name="sub_accounts",
+        null=True,
+        blank=True,
+        help_text="Legacy accounts may be unassigned. Choose a branch for every new subaccount.",
+    )
+    payable_for = models.OneToOneField(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="payable_sub_account",
+        help_text="The main deposit account owning this generated payable account.",
+    )
+    interest_payable_sub_account = models.OneToOneField(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="interest_source_sub_account",
+    )
+
     class InterestFrequency(models.TextChoices):
         DAILY = "daily", "Daily (every day)"
         MONTHLY = "monthly", "Monthly (every month)"
@@ -753,21 +864,21 @@ class PaymentType(models.Model):
         MONTHS = "months", "Months"
         YEARS = "years", "Years"
 
-    name = models.CharField(max_length=120, unique=True)
+    name = models.CharField(max_length=180, verbose_name="Subaccount name")
     interest_rate = models.DecimalField(
         "Interest rate (%)",
         max_digits=5,
         decimal_places=2,
         default=Decimal("0.00"),
         validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
-        help_text="Configured percentage for this payment type. Interest is not automatically calculated or posted.",
+        help_text="Annual nominal percentage. Quarterly accounts use the quarterly interest calculator; other schedules are posted manually.",
     )
     interest_frequency = models.CharField(
         "Interest calculation frequency",
         max_length=12,
         choices=InterestFrequency.choices,
         default=InterestFrequency.QUARTERLY,
-        help_text="Quarterly means every 3 months and is the default. The bank can choose another frequency or a custom period. Stored for reference; no automatic calculation or posting.",
+        help_text="Choose monthly, quarterly, yearly, or a custom interval/date range. The existing calculator processes quarterly accounts; other frequencies require manual interest entries.",
     )
     interest_period_type = models.CharField(
         "Custom period type",
@@ -808,9 +919,26 @@ class PaymentType(models.Model):
 
     class Meta:
         ordering = ["sort_order", "name", "pk"]
-        verbose_name = "payment type"
-        verbose_name_plural = "payment types"
+        verbose_name = "subaccount"
+        verbose_name_plural = "subaccounts"
         constraints = [
+            models.UniqueConstraint(
+                fields=["account_type", "branch", "name"],
+                name="unique_branch_subaccount",
+            ),
+            models.UniqueConstraint(
+                fields=["account_type", "name"],
+                condition=models.Q(branch__isnull=True),
+                name="unique_unassigned_subaccount",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(payable_for__isnull=True)
+                | (
+                    ~models.Q(payable_for=models.F("pk"))
+                    & models.Q(interest_payable_sub_account__isnull=True)
+                ),
+                name="subaccount_valid_payable_link",
+            ),
             models.CheckConstraint(
                 condition=models.Q(interest_rate__gte=0, interest_rate__lte=100),
                 name="payment_type_interest_rate_range",
@@ -866,10 +994,127 @@ class PaymentType(models.Model):
         ]
 
     def __str__(self):
+        if self.branch_id:
+            return f"{self.account_type} / {self.name} · {self.branch}"
+        if self.account_type_id and self.account_type.name != self.name:
+            return f"{self.account_type} / {self.name}"
         return self.name
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self).objects.select_for_update().get(pk=self.pk)
+            if (
+                previous.interest_frequency != self.interest_frequency
+                and self.interest_quarters.filter(year__posted_at__isnull=True).exists()
+            ):
+                raise ValidationError(
+                    {
+                        "interest_frequency": "Close the posted quarterly interest year before changing its calculation frequency."
+                    }
+                )
+
+            if (
+                previous.account_type_id != self.account_type_id
+                or previous.branch_id != self.branch_id
+            ) and (
+                previous.interest_payable_sub_account_id
+                or self.transactions.exists()
+                or self.opening_amounts.exists()
+                or self.plan_amounts.exists()
+                or self.template_amounts.exists()
+                or self.interest_years.exists()
+            ):
+                raise ValidationError(
+                    "A used subaccount cannot be moved to another account type or branch."
+                )
+        if not self.account_type_id:
+            self.account_type, _ = AccountType.objects.get_or_create(name=self.name)
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = {*kwargs["update_fields"], "account_type"}
+        self.validate_payable_relationship()
+        result = super().save(*args, **kwargs)
+        self.ensure_interest_payable()
+        return result
+
+    def validate_payable_relationship(self):
+        if not self.account_type_id:
+            return
+        is_payable = self.account_type.kind == AccountType.Kind.PAYABLE
+        if is_payable != bool(self.payable_for_id):
+            raise ValidationError(
+                "A payable subaccount must always be linked to its main deposit account."
+            )
+        if self.payable_for_id:
+            main = self.payable_for
+            if (
+                main.pk == self.pk
+                or main.account_type.kind != AccountType.Kind.DEPOSIT
+                or main.payable_for_id
+            ):
+                raise ValidationError(
+                    "Select a main deposit account for the payable subaccount."
+                )
+            if (
+                self.account_type.payable_for_id != main.account_type_id
+                or self.branch_id != main.branch_id
+            ):
+                raise ValidationError(
+                    "The payable subaccount must match the main deposit's account type and branch."
+                )
+        if self.interest_payable_sub_account_id:
+            payable = self.interest_payable_sub_account
+            if payable.payable_for_id != self.pk:
+                raise ValidationError(
+                    "The payable subaccount belongs to another main deposit account."
+                )
+        if self.pk:
+            previous = (
+                type(self)
+                .objects.filter(pk=self.pk)
+                .values("payable_for_id", "interest_payable_sub_account_id")
+                .first()
+            )
+            if previous and previous["payable_for_id"] != self.payable_for_id:
+                raise ValidationError(
+                    "A payable account's main deposit cannot be changed."
+                )
+            if (
+                previous
+                and previous["interest_payable_sub_account_id"]
+                and previous["interest_payable_sub_account_id"]
+                != self.interest_payable_sub_account_id
+            ):
+                raise ValidationError(
+                    "An existing main/payable account relationship cannot be removed or replaced."
+                )
+
+    def ensure_interest_payable(self):
+        if (
+            not self.account_type.create_interest_payable
+            or self.interest_payable_sub_account_id
+        ):
+            return
+        payable_type = self.account_type.interest_payable_account
+        from .account_models import payable_name
+
+        paired = type(self).objects.create(
+            account_type=payable_type,
+            branch=self.branch,
+            payable_for=self,
+            name=payable_name(self.name),
+            interest_rate=Decimal("0"),
+        )
+        self.interest_payable_sub_account = paired
+        type(self).objects.filter(pk=self.pk).update(
+            interest_payable_sub_account=paired
+        )
 
     @property
     def interest_period_display(self):
+        if self.interest_payable_sub_account_id:
+            return "Quarterly (every 3 months) — interest credited to linked payable account"
+
         if self.interest_frequency != self.InterestFrequency.CUSTOM:
             return self.get_interest_frequency_display()
         if (
@@ -891,6 +1136,20 @@ class PaymentType(models.Model):
 
     def clean(self):
         super().clean()
+        self.validate_payable_relationship()
+        if self.account_type_id and not self.account_type.is_active:
+            previous = (
+                type(self)
+                .objects.filter(pk=self.pk)
+                .values_list("account_type_id", flat=True)
+                .first()
+                if self.pk
+                else None
+            )
+            if previous != self.account_type_id:
+                raise ValidationError(
+                    {"account_type": "Choose an active account type."}
+                )
         if self.interest_frequency != self.InterestFrequency.CUSTOM:
             self.interest_period_type = ""
             self.interest_interval_count = None
@@ -926,7 +1185,19 @@ class PaymentType(models.Model):
             raise ValidationError(errors)
 
 
+SubAccount = PaymentType
+
+
 class PaymentTransaction(LedgerTrackedModel):
+    class Source(models.TextChoices):
+        MANUAL = "manual", "Manual"
+        CONTRIBUTION = "contribution", "Monthly contribution"
+        INTEREST = "interest", "Interest posting"
+        WITHDRAWAL = "withdrawal", "Deposit withdrawal"
+
+    source = models.CharField(
+        max_length=16, choices=Source.choices, default=Source.MANUAL, editable=False
+    )
     objects = PostingQuerySet.as_manager()
     reverses = models.OneToOneField(
         "self",
@@ -940,7 +1211,10 @@ class PaymentTransaction(LedgerTrackedModel):
         Member, on_delete=models.PROTECT, related_name="payment_transactions"
     )
     payment_type = models.ForeignKey(
-        PaymentType, on_delete=models.PROTECT, related_name="transactions"
+        PaymentType,
+        on_delete=models.PROTECT,
+        related_name="transactions",
+        verbose_name="Subaccount",
     )
     transaction_date = models.DateField("Transaction date", default=timezone.localdate)
     debit = models.DecimalField(
@@ -990,6 +1264,21 @@ class PaymentTransaction(LedgerTrackedModel):
 
     def clean(self):
         super().clean()
+        if (
+            self.member_id
+            and self.payment_type_id
+            and self.payment_type.branch_id not in (None, self.member.district_id)
+            and not (
+                self.source == self.Source.INTEREST
+                and (
+                    getattr(self, "_quarter_interest_posting", False)
+                    or getattr(self, "_annual_interest_posting", False)
+                )
+            )
+        ):
+            raise ValidationError(
+                {"payment_type": "Choose a subaccount in the member's branch."}
+            )
         from .posting_policies import validate_correction
 
         validate_correction(self)
@@ -1356,6 +1645,14 @@ class OpeningBalanceAmount(LedgerTrackedModel):
 
 
 class DepositInterestYear(LedgerTrackedModel):
+    interest_payable_account = models.ForeignKey(
+        PaymentType,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="payable_interest_years",
+        editable=False,
+    )
     year_opening_balance = models.DecimalField(
         max_digits=24, decimal_places=2, null=True, blank=True
     )
@@ -1685,6 +1982,10 @@ class ChildDeposit(LedgerTrackedModel):
 
 
 class ChildDepositTransaction(LedgerTrackedModel):
+    Source = PaymentTransaction.Source
+    source = models.CharField(
+        max_length=16, choices=Source.choices, default=Source.MANUAL, editable=False
+    )
     objects = PostingQuerySet.as_manager()
     reverses = models.OneToOneField(
         "self",
@@ -2370,13 +2671,14 @@ from .transfer_models import (
 )
 
 from .approval_models import (
-    ApprovalHierarchy,
+    ApprovalHierarchy,  # Historical model compatibility; workflow configuration is retired.
     ApprovalLevel,
     ApprovalRequest,
     ApprovalAuditEvent,
 )
 
 from .contribution_models import PaymentReceipt, PaymentReceiptAllocation
+from .board_models import BoardApproval, BoardApprovalMember
 from .audit_models import AuditLog
 from .year_end_models import FinancialYearClosing
 from .status_models import (
@@ -2385,3 +2687,5 @@ from .status_models import (
     MemberStatusEvent,
     MemberActivePeriod,
 )
+
+from .interest_models import DepositInterestQuarter

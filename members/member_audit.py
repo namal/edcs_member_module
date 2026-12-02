@@ -67,6 +67,12 @@ def record_member_change(member, before, action, *, using=None):
 class MemberQuerySet(models.QuerySet):
     def update(self, **kwargs):
         from .audit_tracking import snapshot as audit_snapshot, write_event
+        from .board_models import board_write
+
+        if "member_admitted_date" in kwargs and not board_write.get():
+            raise ValidationError(
+                "Record admission dates using the Board Approval form."
+            )
 
         with transaction.atomic(using=self.db):
             previous = {
@@ -99,6 +105,10 @@ class MemberQuerySet(models.QuerySet):
             return count
 
     def bulk_update(self, objs, fields, *args, **kwargs):
+        if "member_admitted_date" in fields:
+            raise ValidationError(
+                "Record admission dates using the Board Approval form."
+            )
         if "status" in fields:
             raise ValidationError("Use Membership Status approval for status changes.")
         return super().bulk_update(objs, fields, *args, **kwargs)
@@ -124,10 +134,10 @@ def audit_member_delete(sender, instance, using, **kwargs):
     record_member_change(instance, snapshot(instance), "deleted", using=using)
 
 
-def protect_gender_delete(sender, instance, **kwargs):
+def protect_title_delete(sender, instance, **kwargs):
     from .models import Member
 
-    if Member.objects.filter(gender=instance.code).exists():
+    if Member.objects.filter(title=instance.name).exists():
         raise ProtectedError(
-            "This gender is used by members. Mark it inactive instead.", [instance]
+            "This title is used by members. Mark it inactive instead.", [instance]
         )

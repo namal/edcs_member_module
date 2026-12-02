@@ -19,6 +19,7 @@ from .deposit_interest import (
     financial_year_start,
     interest_report,
     post_interest_year,
+    post_interest_quarters,
     save_interest_year,
 )
 from .interest_forms import InterestYearForm
@@ -234,7 +235,16 @@ def deposit_interest_edit(request, pk, child_account=False):
         try:
             if not request.POST.get("calculation_hash"):
                 raise ValidationError("Review the year-end calculation before posting.")
-            post = post_child_interest_year if child_account else post_interest_year
+            post = (
+                post_child_interest_year
+                if child_account
+                else (
+                    post_interest_quarters
+                    if getattr(record, "interest_payable_account_id", None)
+                    and timezone.localdate() <= record.year_end
+                    else post_interest_year
+                )
+            )
             record = post(
                 record.pk,
                 actor=request.user,
@@ -245,7 +255,12 @@ def deposit_interest_edit(request, pk, child_account=False):
         else:
             messages.success(
                 request,
-                f"Annual interest posted once. Opening balance on {record.year_end + timedelta(days=1)}: LKR {record.next_opening_balance:,.2f}.",
+                (
+                    "Completed quarterly interest posted once to the linked payable account. Main deposit principal is unchanged."
+                    if getattr(record, "interest_payable_account_id", None)
+                    and not record.posted_at
+                    else f"Annual interest posted once. Opening balance on {record.year_end + timedelta(days=1)}: LKR {record.next_opening_balance:,.2f}."
+                ),
             )
         if request.user.has_perm("members.view_depositinterestyear"):
             return redirect(
@@ -287,7 +302,18 @@ def deposit_interest_edit(request, pk, child_account=False):
                 else calculation_fingerprint(record)
             ),
             "posting": True,
-            "can_post": timezone.localdate() > record.year_end and not record.posted_at,
+            "can_post": not record.posted_at
+            and (
+                any(
+                    q.get("period_end", record.year_end.isoformat())
+                    < timezone.localdate().isoformat()
+                    and not q.get("posted")
+                    and q["complete"]
+                    for q in record.quarters
+                )
+                if getattr(record, "interest_payable_account_id", None)
+                else timezone.localdate() > record.year_end
+            ),
             "next_year_start": record.year_end + timedelta(days=1),
         },
     )

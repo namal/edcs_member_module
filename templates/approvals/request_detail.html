@@ -5,7 +5,7 @@
     <section class="form-section mb-6">
       <h2 class="section-title mb-3">Membership status review</h2>
       <p class="muted mb-4">
-        Review the reason and supporting documents before deciding. Requester approval follows the self-approval rule captured for this workflow level.
+        Historical workflow evidence. New membership changes are recorded directly through Membership Status.
       </p>
       <a class="btn btn-secondary"
          href="{% url 'member_status_detail' membership_request.pk %}">Member status details &amp; supporting documents</a>
@@ -61,7 +61,7 @@
     {% if record.outcome %}<p class="alert mt-5">{{ record.outcome }}</p>{% endif %}
     {% if record.status == 'pending' %}
       <p class="field-help mt-5">
-        This change has not taken effect. It will be applied once, after final approval. The latest permissions and record details are checked again before applying.
+        This historical change was not applied. Workflow approvals are retired; use the normal activity form to record a new change.
       </p>
     {% endif %}
   </section>

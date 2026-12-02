@@ -7,7 +7,7 @@ class MembersConfig(AppConfig):
 
     def ready(self):
         from django.db.models.signals import pre_delete, post_delete, m2m_changed
-        from .member_audit import audit_member_delete, protect_gender_delete
+        from .member_audit import audit_member_delete, protect_title_delete
         from .posting_policies import prevent_posting_delete
 
         for name in ("PaymentTransaction", "ChildDepositTransaction"):
@@ -23,9 +23,9 @@ class MembersConfig(AppConfig):
             dispatch_uid="member-audit-delete",
         )
         pre_delete.connect(
-            protect_gender_delete,
-            sender=self.get_model("Gender"),
-            dispatch_uid="gender-in-use",
+            protect_title_delete,
+            sender=self.get_model("Title"),
+            dispatch_uid="title-in-use",
         )
         from .transfer_models import (
             LedgerOfficerProfile,
@@ -69,10 +69,13 @@ class MembersConfig(AppConfig):
             "MemberAuditEvent",
             "AuditLog",
             "FinancialYearClosing",
+            "DepositInterestQuarter",
             "MemberStatusRequest",
             "MemberStatusDocument",
             "MemberStatusEvent",
             "MemberActivePeriod",
+            "BoardApproval",
+            "BoardApprovalMember",
         ):
             pre_delete.connect(
                 protect_history_delete,

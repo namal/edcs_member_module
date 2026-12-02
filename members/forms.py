@@ -4,7 +4,16 @@ from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
 
-from .models import District, Gender, Lager, Member, OfficeLocation, School, Subdivision
+from .models import (
+    DepartmentType,
+    District,
+    Title,
+    Lager,
+    Member,
+    OfficeLocation,
+    School,
+    Subdivision,
+)
 from .permissions import scope_queryset
 from .officers import maintenance_officers, officer_label, validate_master_officer
 
@@ -107,9 +116,15 @@ class StyledModelForm(forms.ModelForm):
                     field.queryset = scope_queryset(self.user, field.queryset)
 
 
-class GenderForm(StyledModelForm):
+class DepartmentTypeForm(StyledModelForm):
     class Meta:
-        model = Gender
+        model = DepartmentType
+        fields = ["name", "is_active"]
+
+
+class TitleForm(StyledModelForm):
+    class Meta:
+        model = Title
         fields = ["code", "name", "sort_order", "is_active"]
 
     def __init__(self, *args, **kwargs):
@@ -119,7 +134,8 @@ class GenderForm(StyledModelForm):
 
 
 class MemberForm(StyledModelForm):
-    gender = forms.ChoiceField()
+    gender = forms.ChoiceField(choices=Member.Gender.choices)
+    title = forms.ChoiceField()
     maintenance_officer = forms.ModelChoiceField(
         queryset=get_user_model().objects.none(),
         required=False,
@@ -132,6 +148,12 @@ class MemberForm(StyledModelForm):
     retirement_age = forms.IntegerField(required=False, disabled=True, initial=60)
     expected_retirement_date = forms.DateField(
         required=False, disabled=True, widget=forms.DateInput(attrs={"type": "date"})
+    )
+    retirement_date = forms.DateField(
+        required=False,
+        disabled=True,
+        widget=forms.DateInput(attrs={"type": "date"}),
+        help_text="Uses the recorded retirement date when supplied; otherwise uses age 60.",
     )
     province = forms.CharField(
         label="Province full name", required=False, disabled=True
@@ -154,14 +176,18 @@ class MemberForm(StyledModelForm):
             "computer_no",
             "title",
             "full_name",
+            "compare_name",
             "date_of_birth",
             "salary",
             "office_address",
             "private_address",
             "phone_office",
             "phone_mobile",
+            "email_address",
+            "whatapp_number",
             "phone_home",
             "admit_date",
+            "member_admitted_date",
             "gender",
             "nic_no",
             "status",
@@ -169,26 +195,63 @@ class MemberForm(StyledModelForm):
         ]
         widgets = {
             "admit_date": forms.DateInput(attrs={"type": "date"}),
+            "member_admitted_date": forms.DateInput(attrs={"type": "date"}),
             "pension_date": forms.DateInput(attrs={"type": "date"}),
             "date_of_birth": forms.DateInput(attrs={"type": "date"}),
             "salary": forms.NumberInput(attrs={"step": "0.01", "min": "0"}),
         }
 
     def __init__(self, *args, **kwargs):
+        from .member_identity import nic_identity
+
+        derive_nic = kwargs.pop("derive_nic", True)
+        data = args[0] if args else kwargs.get("data")
+        instance = kwargs.get("instance")
+        if derive_nic and data is not None and data.get("nic_no"):
+            try:
+                identity = nic_identity(data["nic_no"])
+            except forms.ValidationError:
+                pass  # The field reports the precise validation error below.
+            else:
+                if (
+                    not instance
+                    or not instance.pk
+                    or instance.nic_no.upper() != identity["nic_no"]
+                ):
+                    data = data.copy()
+                    data.update(
+                        {
+                            "date_of_birth": identity["date_of_birth"].isoformat(),
+                            "gender": identity["gender"],
+                        }
+                    )
+                    if args:
+                        args = (data, *args[1:])
+                    else:
+                        kwargs["data"] = data
         super().__init__(*args, **kwargs)
+        self.fields["member_admitted_date"].disabled = True
         if self.user is not None:
             self.fields["status"].disabled = True
             if not self.instance.pk:
-                self.instance.status = Member.Status.PENDING
-                self.initial["status"] = Member.Status.PENDING
+                self.instance.status = Member.Status.ACTIVE
+                self.initial["status"] = Member.Status.ACTIVE
             self.fields["status"].help_text = (
-                "Activation, inactivation and reactivation require a Membership Status request and workflow approval."
+                "New members are active immediately. Use Membership Status to record later changes and their reasons."
             )
-        self.fields["gender"].choices = [
-            ("", "Select a gender"),
-            *Gender.objects.filter(
-                Q(is_active=True) | Q(code=self.instance.gender)
-            ).values_list("code", "name"),
+        if self.instance.pk and self.instance.gender not in Member.Gender.values:
+            self.fields["gender"].choices = [
+                *Member.Gender.choices,
+                (self.instance.gender, self.instance.gender),
+            ]
+        self.fields["title"].choices = [
+            ("", "Select a title"),
+            *(
+                (name, name)
+                for name in Title.objects.filter(
+                    Q(is_active=True) | Q(name=self.instance.title)
+                ).values_list("name", flat=True)
+            ),
         ]
         self.fields["salary"].help_text = (
             "Optional record only; not used to calculate contributions or transactions."
@@ -197,6 +260,7 @@ class MemberForm(StyledModelForm):
             short_name=self.instance.short_name,
             retirement_age=self.instance.retirement_age,
             expected_retirement_date=self.instance.expected_retirement_date,
+            retirement_date=self.instance.retirement_date,
         )
         if self.is_bound:
             from .member_identity import short_name, retirement_date
@@ -216,6 +280,18 @@ class MemberForm(StyledModelForm):
                 if birth and birth <= timezone.localdate()
                 else None
             )
+            try:
+                recorded = forms.DateField(required=False).clean(
+                    self.data.get("pension_date")
+                )
+            except forms.ValidationError:
+                recorded = None
+            self.initial["retirement_date"] = (
+                recorded or self.initial["expected_retirement_date"]
+            )
+        self.fields["compare_name"].help_text = (
+            "Defaults to the short name. Edit it to match the name in the computer record."
+        )
         self.fields["short_name"].help_text = (
             "Generated automatically from the title and full name."
         )
@@ -314,7 +390,9 @@ class MemberForm(StyledModelForm):
         self.fields["office_address"].help_text = (
             "Enter the member's office address manually."
         )
-        self.fields["nic_no"].help_text = "12 digits, or 9 digits followed by V / X."
+        self.fields["nic_no"].help_text = (
+            "Sri Lankan NIC: birth date and gender are filled automatically for a new or changed NIC."
+        )
         self.fields["computer_no"].help_text = "Required. Must be unique."
         self.scope_fields()
 
@@ -325,7 +403,12 @@ class MemberForm(StyledModelForm):
         return (self.cleaned_data.get("computer_no") or "").strip().upper() or None
 
     def clean_nic_no(self):
-        return self.cleaned_data["nic_no"].strip().upper()
+        from .member_identity import nic_identity
+
+        value = self.cleaned_data["nic_no"].strip().upper()
+        if not self.instance.pk or self.instance.nic_no.upper() != value:
+            nic_identity(value)
+        return value
 
     def clean(self):
         data = super().clean()
@@ -336,7 +419,7 @@ class MemberForm(StyledModelForm):
         ):
             self.add_error(
                 "status",
-                "Use Membership Status to request a status change with a reason and approval.",
+                "Use Membership Status to record a status change with a reason.",
             )
         if not self.instance.pk and (lager := data.get("lager")):
             if not lager.maintenance_officer_id:
@@ -366,7 +449,9 @@ class MigrationMemberForm(forms.Form):
 
     def __init__(self, *args, initial=None, user=None, **kwargs):
         super().__init__(*args, initial=initial, **kwargs)
-        member_form = MemberForm(*args, initial=initial, user=user, **kwargs)
+        member_form = MemberForm(
+            *args, initial=initial, user=user, derive_nic=False, **kwargs
+        )
         self.user = user
         self.instance = member_form.instance
         self.fields = member_form.fields
@@ -550,6 +635,7 @@ class SchoolForm(StyledModelForm):
             "province_short_name",
             "zonal_office",
             "subdivision",
+            "department_type",
             "name",
             "location",
             "code",
@@ -563,6 +649,9 @@ class SchoolForm(StyledModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["department_type"].queryset = active_choices(
+            DepartmentType, self.instance.department_type_id
+        )
         location_fields(self, "zonal_office")
         self.scope_fields()
 

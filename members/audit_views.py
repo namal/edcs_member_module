@@ -4,7 +4,7 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, render
 
-from .models import AuditLog, Member
+from .models import AuditLog, BoardApproval, Member
 from .permissions import (
     MODULES,
     accessible_districts,
@@ -46,6 +46,14 @@ def visible_logs(user):
                 Q(zonal_office_pk__isnull=True)
                 | Q(zonal_office_pk__in=accessible_zonal_offices(user).values("pk"))
             )
+        )
+    )
+    business = business.filter(
+        ~Q(source_model="members.boardapproval")
+        | Q(
+            source_id__in=BoardApproval.objects.filter(
+                items__member__in=accessible_members(user)
+            ).values("pk")
         )
     )
     result = Q(pk__in=business.values("pk"))

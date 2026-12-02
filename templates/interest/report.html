@@ -7,7 +7,7 @@
       Quarterly Interest<span class="text-brand-600">.</span>
     </h1>
     <p class="muted mt-2">
-      Member Payment Types and Child Deposits are calculated separately for each account. Quarterly interest = lowest of the three month-end balances × annual rate ÷ 4.
+      Member Subaccounts and Child Deposits are calculated separately for each account. Interest = lowest eligible month-end balance × annual rate ÷ 100 × eligible months ÷ 12. Initial zero months are excluded; later zeros are retained. Linked payable accounts are credited after each completed quarter.
     </p>
   </div>
   <section class="form-section">
@@ -109,9 +109,9 @@
     {% include 'components/pagination.html' %}
   {% endif %}
   <p class="field-help mt-5">
-    Interest accumulates through the year and is credited once after year-end. A month before an account exists has a zero closing balance. A zero or negative quarterly minimum earns zero interest. Incomplete quarters remain pending. Amounts are rounded to two decimal places for each quarter.
+    Linked payable accounts receive interest once after each completed quarter without increasing the main deposit principal. Other deposits retain annual posting. Initial zero months in each quarter are excluded; later zero or negative balances earn no interest for that quarter. Interest is prorated by eligible months and rounded to cents per quarter. Incomplete quarters remain pending.
   </p>
   <p class="field-help mt-3">
-    The quarter containing a member's pension date or a child's rate-change birthday earns no interest. Other completed quarters are calculated normally. The pension rule applies to member Payment Types; child accounts use the child's own birthday.
+    The quarter containing a member's pension date or a child's rate-change birthday earns no interest. Other completed quarters are calculated normally. The pension rule applies to member Subaccounts; child accounts use the child's own birthday.
   </p>
 {% endblock %}

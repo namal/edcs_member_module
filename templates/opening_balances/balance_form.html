@@ -7,12 +7,12 @@
       <h1 class="page-title">
         {{ title }}<span class="text-brand-600">.</span>
       </h1>
-      <p class="muted mt-2">Record the amount held for each payment type on the opening balance date.</p>
+      <p class="muted mt-2">Record the amount held for each subaccount on the opening balance date.</p>
     </div>
     {% if perms.members.view_paymenttype %}
-      <a class="btn btn-secondary" href="{% url 'payment_type_list' %}">Manage payment types</a>
+      <a class="btn btn-secondary" href="{% url 'payment_type_list' %}">Manage subaccounts</a>
     {% elif request.user.is_superuser and perms.members.add_paymenttype %}
-      <a class="btn btn-secondary" href="{% url 'payment_type_create' %}">Add payment type</a>
+      <a class="btn btn-secondary" href="{% url 'payment_type_create' %}">Add subaccount</a>
     {% endif %}
   </div>
   <form method="post" data-opening-balance-form>
@@ -46,13 +46,13 @@
           </dl>
         </section>
         <section class="form-section">
-          <h2 class="section-title mb-5">Opening balances by payment type</h2>
+          <h2 class="section-title mb-5">Opening balances by subaccount</h2>
           {% include 'components/field.html' with field=form.balance_date %}
           <div class="form-grid mt-5">
             {% for field in form.amount_fields %}
               {% include 'components/field.html' with field=field %}
             {% empty %}
-              <p class="muted sm:col-span-2">Add an active payment type to start entering opening balances.</p>
+              <p class="muted sm:col-span-2">Add an active subaccount to start entering opening balances.</p>
             {% endfor %}
           </div>
         </section>
@@ -74,8 +74,8 @@
         <p class="mt-3 break-words text-2xl font-bold text-brand-700">
           LKR <output id="opening-balance-total" aria-live="polite">{{ form.instance.total|floatformat:'2g' }}</output>
         </p>
-        <p class="field-help mt-4">All opening balances are in LKR. Use 0 for a payment type that does not apply.</p>
-        <p class="field-help mt-4">New active payment types appear here automatically.</p>
+        <p class="field-help mt-4">All opening balances are in LKR. Use 0 for a subaccount that does not apply.</p>
+        <p class="field-help mt-4">New active subaccounts appear here automatically.</p>
       </aside>
     </div>
   </form>

@@ -16,7 +16,12 @@ ZERO = Decimal("0.00")
 
 
 def validate_account_year(record):
-    if record.closing_balance + record.annual_interest != record.next_opening_balance:
+    capitalized = (
+        ZERO
+        if getattr(record, "interest_payable_account_id", None)
+        else record.annual_interest
+    )
+    if record.closing_balance + capitalized != record.next_opening_balance:
         raise ValidationError(
             "The final closing balance and next financial year's opening balance do not reconcile."
         )

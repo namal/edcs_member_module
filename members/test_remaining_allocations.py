@@ -249,7 +249,7 @@ class MultipleRemainingAllocationTests(TestCase):
             403,
         )
 
-    def test_below_standard_allocation_still_requires_approval_for_whole_receipt(self):
+    def test_below_standard_allocation_posts_the_whole_receipt(self):
         test_contributions.ContributionTests.policy(self)
         data = self.payload(
             [
@@ -260,12 +260,8 @@ class MultipleRemainingAllocationTests(TestCase):
         )
         data[f"allocated_{self.types['Fix Deposit'].pk}"] = "100"
         self.assertEqual(self.post(data).status_code, 302)
-        self.assertFalse(m.PaymentTransaction.objects.exists())
-        record = m.ApprovalRequest.objects.get()
-        self.assertEqual(
-            test_contributions.ContributionTests.approve(self, record).status,
-            "approved",
-        )
+        self.assertTrue(m.PaymentTransaction.objects.exists())
+        self.assertFalse(m.ApprovalRequest.objects.exists())
         self.assertEqual(
             m.PaymentReceiptAllocation.objects.filter(kind="remaining").count(), 3
         )

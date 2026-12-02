@@ -19,6 +19,7 @@ from .deposit_interest import (
     add_months,
     calculation_fingerprint,
 )
+from .interest_calculations import eligible_month_interest
 from .models import (
     Child,
     ChildDeposit,
@@ -90,7 +91,12 @@ def child_interest_report(deposits, start, *, as_of=None):
     )
     for item in entries:
         events.setdefault(item["deposit_id"], []).append(
-            (item["transaction_date"], item["net"], item["credit"], item["debit"])
+            (
+                item["transaction_date"],
+                item["net"].quantize(PENNY),
+                item["credit"].quantize(PENNY),
+                item["debit"].quantize(PENNY),
+            )
         )
     ends = [
         add_months(start, i).replace(
@@ -139,16 +145,11 @@ def child_interest_report(deposits, start, *, as_of=None):
                     <= threshold_birthday(rules)
                     <= ends[first + 2]
                 )
-                minimum = min(monthly[first : first + 3]) if complete else None
-                amount = (
-                    (max(minimum, ZERO) * rate / Decimal("400")).quantize(
-                        PENNY, rounding=ROUND_HALF_UP
-                    )
-                    if complete and rate is not None
-                    else None
+                minimum, eligible_months, amount = (
+                    eligible_month_interest(monthly[first : first + 3], rate or ZERO)
+                    if complete
+                    else (None, None, None)
                 )
-                if complete and minimum <= ZERO:
-                    amount = ZERO
                 if complete and excluded:
                     amount = ZERO
                 if amount is not None:
@@ -166,6 +167,7 @@ def child_interest_report(deposits, start, *, as_of=None):
                             for i in range(first, first + 3)
                         ],
                         "complete": complete,
+                        "eligible_months": eligible_months,
                         "minimum": str(minimum) if complete else None,
                         "interest": str(amount) if amount is not None else None,
                         "annual_rate": str(rate) if rate is not None else None,
@@ -324,6 +326,7 @@ def post_child_interest_year(pk, *, actor=None, today=None, expected_fingerprint
                 "Annual interest exceeds the child ledger entry limit."
             )
         entry = ChildDepositTransaction(
+            source=ChildDepositTransaction.Source.INTEREST,
             deposit=record.deposit,
             transaction_date=record.year_end,
             credit=record.annual_interest,

@@ -19,7 +19,7 @@ def status_reference():
 class StatusHistoryQuerySet(models.QuerySet):
     def update(self, **kwargs):
         if not status_write.get():
-            raise ValidationError("Use the membership status approval workflow.")
+            raise ValidationError("Use the membership status recording service.")
         return super().update(**kwargs)
 
     def bulk_update(self, *args, **kwargs):
@@ -29,7 +29,7 @@ class StatusHistoryQuerySet(models.QuerySet):
 
     def bulk_create(self, *args, **kwargs):
         if not status_write.get():
-            raise ValidationError("Use the membership status approval workflow.")
+            raise ValidationError("Use the membership status recording service.")
         return super().bulk_create(*args, **kwargs)
 
     def delete(self):
@@ -44,7 +44,7 @@ class StatusHistoryModel(models.Model):
 
     def save(self, *args, **kwargs):
         if not status_write.get():
-            raise ValidationError("Use the membership status approval workflow.")
+            raise ValidationError("Use the membership status recording service.")
         return super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
@@ -58,8 +58,8 @@ class MemberStatusRequest(StatusHistoryModel):
         REACTIVATE = "reactivate", "Reactivation"
 
     class State(models.TextChoices):
-        PENDING = "pending", "Awaiting approval"
-        SCHEDULED = "scheduled", "Approved · scheduled"
+        PENDING = "pending", "Pending"
+        SCHEDULED = "scheduled", "Scheduled"
         APPLIED = "applied", "Applied"
         REJECTED = "rejected", "Rejected"
         CANCELLED = "cancelled", "Cancelled"

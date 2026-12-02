@@ -15,6 +15,7 @@
       <p class="muted mt-2">Registered members appear here automatically with their member number and name.</p>
     </div>
     <div class="flex flex-wrap gap-2">
+      {% if perms.members.add_paymentplan %}<a class="btn btn-primary" href="{% url 'payment_plan_bulk_assign' %}">Assign template to members</a>{% endif %}
       {% if perms.members.view_paymentplantemplate %}
         <a class="btn btn-secondary"
            href="{% url 'payment_plan_template_list' %}">Plan templates</a>
@@ -23,7 +24,7 @@
            href="{% url 'payment_plan_template_create' %}">Create template</a>
       {% endif %}
       {% if perms.members.view_paymenttype %}
-        <a class="btn btn-secondary" href="{% url 'payment_type_list' %}">Payment types</a>
+        <a class="btn btn-secondary" href="{% url 'payment_type_list' %}">Subaccounts</a>
       {% endif %}
       {% if not selecting and perms.members.add_paymentplan %}
         <a class="btn btn-primary" href="{% url 'payment_plan_create' %}">Set payment plan</a>

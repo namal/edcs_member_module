@@ -60,6 +60,22 @@
     const fullName = form.querySelector('#id_full_name');
     const title = form.querySelector('#id_title');
     const shortName = form.querySelector('#id_short_name');
+    const computerName = form.querySelector('#id_compare_name');
+    const comparison = form.querySelector('[data-name-comparison]');
+    const nic = form.querySelector('#id_nic_no');
+    const gender = form.querySelector('#id_gender');
+    const recordedRetirement = form.querySelector('#id_pension_date');
+    const effectiveRetirement = form.querySelector('#id_retirement_date');
+    const normalizeName = (value) =>
+      value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    let previousShort = shortName.value;
+    const compareNames = () => {
+      if (comparison && computerName)
+        comparison.textContent =
+          normalizeName(computerName.value) === normalizeName(shortName.value)
+            ? 'Computer name matches the short name.'
+            : 'Computer name differs from the short name. Edit the computer name if needed.';
+    };
     const birth = form.querySelector('#id_date_of_birth');
     const expected = form.querySelector('#id_expected_retirement_date');
     const age = Number(form.querySelector('#id_retirement_age')?.value || 60);
@@ -74,9 +90,18 @@
           ].join(' ')
         : '';
       shortName.value = name ? [title.value, name].filter(Boolean).join(' ') : '';
+      if (
+        computerName &&
+        (!computerName.value.trim() || computerName.value === previousShort)
+      )
+        computerName.value = shortName.value;
+      previousShort = shortName.value;
+      compareNames();
     };
     const updateRetirement = () => {
       expected.value = '';
+      if (effectiveRetirement)
+        effectiveRetirement.value = recordedRetirement?.value || '';
       if (!birth.value || !birth.validity.valid) return;
       const [birthYear, month, day] = birth.value.split('-').map(Number);
       const year = birthYear + age;
@@ -86,7 +111,47 @@
         month - 1
       ];
       expected.value = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
+      if (effectiveRetirement)
+        effectiveRetirement.value = recordedRetirement?.value || expected.value;
     };
+    computerName?.addEventListener('input', compareNames);
+    recordedRetirement?.addEventListener('change', updateRetirement);
+    const originalNic = nic?.value.trim().toUpperCase();
+    nic?.addEventListener('input', () => {
+      const value = nic.value.trim().toUpperCase();
+      nic.setCustomValidity('');
+      if (value === originalNic) return;
+      let year, encoded;
+      if (/^\d{9}[VX]$/.test(value)) {
+        year = 1900 + Number(value.slice(0, 2));
+        encoded = Number(value.slice(2, 5));
+      } else if (/^\d{12}$/.test(value)) {
+        year = Number(value.slice(0, 4));
+        encoded = Number(value.slice(4, 7));
+      } else return;
+      const female = encoded > 500;
+      const day = encoded - (female ? 500 : 0);
+      if (day < 1 || day > 366) {
+        nic.setCustomValidity('The NIC contains an invalid birth-day code.');
+        return;
+      }
+      const anchor = new Date(Date.UTC(2000, 0, day));
+      const decoded = new Date(
+        Date.UTC(year, anchor.getUTCMonth(), anchor.getUTCDate()),
+      );
+      if (decoded.getUTCMonth() !== anchor.getUTCMonth() || year < 1) {
+        nic.setCustomValidity('The NIC contains an invalid birth date.');
+        return;
+      }
+      const iso = `${String(year).padStart(4, '0')}-${String(anchor.getUTCMonth() + 1).padStart(2, '0')}-${String(anchor.getUTCDate()).padStart(2, '0')}`;
+      if (form.dataset.today && iso > form.dataset.today) {
+        nic.setCustomValidity('The NIC contains a future birth date.');
+        return;
+      }
+      birth.value = iso;
+      gender.value = female ? 'female' : 'male';
+      updateRetirement();
+    });
     if (form.dataset.today) birth.max = form.dataset.today;
     fullName.addEventListener('input', updateName);
     title.addEventListener('change', updateName);

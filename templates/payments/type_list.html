@@ -5,31 +5,32 @@
     <div>
       <p class="eyebrow mb-2">Master data / Payment Plan</p>
       <h1 class="page-title">
-        Payment Types<span class="text-brand-600">.</span>
+        Subaccounts<span class="text-brand-600">.</span>
       </h1>
       <p class="muted mt-2">
-        Manage payment types and interest rates for agreements, opening balances and debit / credit entries.
+        Manage subaccounts and interest rates for agreements, opening balances and debit / credit entries.
       </p>
     </div>
+    {% if perms.members.view_accounttype %}<a class="btn btn-secondary" href="{% url 'account_type_list' %}">Account Types</a>{% endif %}
     {% if request.user.is_superuser and perms.members.add_paymenttype %}
-      <a class="btn btn-primary" href="{% url 'payment_type_create' %}">Add payment type</a>
+      <a class="btn btn-primary" href="{% url 'payment_type_create' %}">Add subaccount</a>
     {% endif %}
   </div>
   <section class="card">
     <form method="get" class="flex gap-3 border-b border-slate-100 p-5">
-      <label class="sr-only" for="type-search">Payment type name</label>
+      <label class="sr-only" for="type-search">Subaccount name</label>
       <input class="field-input"
              id="type-search"
              name="q"
              value="{{ request.GET.q }}"
-             placeholder="Search payment types…">
+             placeholder="Search subaccounts…">
       <button class="btn btn-secondary">Search</button>
     </form>
     <div class="overflow-x-auto">
       <table class="data-table">
         <thead>
           <tr>
-            <th>Payment type</th>
+            <th>Account type</th><th>Branch</th><th>Subaccount</th>
             <th>Interest rate</th>
             <th>Calculation frequency</th>
             <th>Display order</th>
@@ -41,7 +42,7 @@
         <tbody>
           {% for record in page_obj %}
             <tr>
-              <td class="font-semibold">{{ record.name }}</td>
+              <td>{{ record.account_type }}</td><td>{{ record.branch|default:'Legacy / all branches' }}</td><td class="font-semibold">{{ record.name }}</td>
               <td>{{ record.interest_rate|floatformat:2 }}%</td>
               <td>{{ record.interest_period_display }}</td>
               <td>{{ record.sort_order }}</td>
@@ -68,7 +69,7 @@
             </tr>
           {% empty %}
             <tr>
-              <td colspan="7" class="py-10 text-center text-slate-600">No matching payment types.</td>
+              <td colspan="9" class="py-10 text-center text-slate-600">No matching subaccounts.</td>
             </tr>
           {% endfor %}
         </tbody>

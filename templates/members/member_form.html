@@ -40,7 +40,7 @@
     <section class="card mb-7 px-6 py-5">
       <h2 class="section-title">Imported member {{ migration_record.member_no }}</h2>
       <p class="muted mt-2">
-        Save incomplete details as you collect them. This member stays on the dashboard until registration is completed. Activation follows the membership approval workflow.
+        Save incomplete details as you collect them. This member stays on the dashboard until registration is completed. Completed registration activates the member immediately.
       </p>
       <p class="mt-3 text-sm text-slate-700">
         <strong>Still missing:</strong> {{ migration_record.missing_fields|join:', '|default:'Required details entered; validate and complete registration.' }}
@@ -143,12 +143,16 @@
             {% include 'components/field.html' with field=form.title %}
             {% include 'components/field.html' with field=form.full_name wide=True %}
             {% include 'components/field.html' with field=form.short_name wide=True %}
-            {% include 'components/field.html' with field=form.date_of_birth %}
+            {% include 'components/field.html' with field=form.compare_name wide=True %}
+            <p class="muted" data-name-comparison role="status" aria-live="polite"></p>
+            {% include 'components/field.html' with field=form.nic_no %}
             {% include 'components/field.html' with field=form.retirement_age %}
             {% include 'components/field.html' with field=form.expected_retirement_date %}
-            {% include 'components/field.html' with field=form.nic_no %}
+            {% include 'components/field.html' with field=form.retirement_date %}
+            {% include 'components/field.html' with field=form.date_of_birth %}
             {% include 'components/field.html' with field=form.gender %}
             {% include 'components/field.html' with field=form.admit_date %}
+            {% include 'components/field.html' with field=form.member_admitted_date %}
             {% include 'components/field.html' with field=form.salary %}
             {% include 'components/field.html' with field=form.status %}
             {% include 'components/field.html' with field=form.pension_date %}
@@ -168,6 +172,8 @@
           </div>
           <div class="form-grid">
             {% include 'components/field.html' with field=form.phone_mobile %}
+            {% include 'components/field.html' with field=form.email_address %}
+            {% include 'components/field.html' with field=form.whatapp_number %}
             {% include 'components/field.html' with field=form.phone_office %}
             {% include 'components/field.html' with field=form.phone_home %}
             <div class="hidden sm:block"></div>
@@ -200,11 +206,11 @@
                 <use href="#i-check" />
               </svg>
               {% if migration_record %}
-                Complete registration &amp; request activation
+                Complete registration
               {% elif member %}
                 Save changes
               {% else %}
-                Register &amp; request activation
+                Register member
               {% endif %}
             </button>
           </div>

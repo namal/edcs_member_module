@@ -11,7 +11,7 @@ from .permissions import district_records
 
 class PaymentTypeChoiceField(forms.ModelChoiceField):
     def label_from_instance(self, obj):
-        return f"{obj.name}{' (inactive)' if not obj.is_active else ''}"
+        return f"{obj}{' (inactive)' if not obj.is_active else ''}"
 
 
 def member_choices(user):
@@ -145,6 +145,15 @@ class PaymentTransactionForm(StyledModelForm):
 
     def clean_debit(self):
         return self.cleaned_data["debit"] or Decimal("0.00")
+
+    def clean(self):
+        data = super().clean()
+        member, account = data.get("member"), data.get("payment_type")
+        if member and account and account.branch_id not in (None, member.district_id):
+            self.add_error(
+                "payment_type", "Choose a subaccount in the member's branch."
+            )
+        return data
 
     def clean_credit(self):
         return self.cleaned_data["credit"] or Decimal("0.00")

@@ -147,20 +147,28 @@ class FixDepositTests(TestCase):
         self.assertEqual(status["minimum_held"], Decimal("25750.00"))
         self.assertEqual(status["maturity_date"], date(2023, 1, 1))
 
+    def legacy_pending_request(self):
+        return FixDepositWithdrawal.objects.create(
+            account=self.account,
+            requested_on=date(2023, 1, 1),
+            amount=Decimal("75000"),
+            requested_by=self.user,
+        )
+
     def test_withdrawal_requires_exact_three_year_maturity(self):
         self.assertFalse(self.status(date(2022, 12, 31))["can_withdraw"])
         with self.assertRaises(ValidationError):
             self.request(day=date(2022, 12, 31))
         self.assertFalse(FixDepositWithdrawal.objects.exists())
         self.assertTrue(self.status(date(2023, 1, 1))["can_withdraw"])
-        self.assertEqual(self.request().status, FixDepositWithdrawal.Status.PENDING)
+        self.assertEqual(self.request().status, FixDepositWithdrawal.Status.RELEASED)
 
     def test_withdrawal_is_capped_at_75_percent_and_retains_25_percent(self):
         with self.assertRaises(ValidationError):
             self.request("75000.01")
         withdrawal = self.request()
-        self.assertFalse(PaymentTransaction.objects.filter(debit__gt=0).exists())
-        released = review_withdrawal(self.user, withdrawal.pk, date(2023, 1, 1), True)
+        self.assertTrue(PaymentTransaction.objects.filter(debit__gt=0).exists())
+        released = withdrawal
         self.assertEqual(released.balance_before, Decimal("100000.00"))
         self.assertEqual(released.balance_after, Decimal("25000.00"))
         self.assertEqual(released.maximum_at_release, Decimal("75000.00"))
@@ -174,7 +182,6 @@ class FixDepositTests(TestCase):
 
     def test_each_release_restarts_the_three_year_account_cycle(self):
         withdrawal = self.request("50000")
-        review_withdrawal(self.user, withdrawal.pk, date(2023, 1, 1), True)
         status = self.status(date(2025, 12, 31))
         self.assertEqual(status["cycle_start"], date(2023, 1, 1))
         self.assertEqual(status["maturity_date"], date(2026, 1, 1))
@@ -189,7 +196,6 @@ class FixDepositTests(TestCase):
     def test_recent_topups_share_the_accounts_three_year_cycle(self):
         self.top_up("10000", date(2022, 12, 31))
         withdrawal = self.request("82500")
-        review_withdrawal(self.user, withdrawal.pk, date(2023, 1, 1), True)
         self.assertEqual(self.status()["deposit_balance"], Decimal("27500.00"))
 
     def test_loan_is_capped_at_90_percent_and_does_not_reduce_collateral(self):
@@ -267,7 +273,7 @@ class FixDepositTests(TestCase):
             settle_loan(self.user, loan.pk, date(2021, 1, 4), False)
         settle_loan(self.user, loan.pk, date(2021, 1, 4), True)
         self.assertTrue(self.status()["can_withdraw"])
-        self.assertEqual(self.request().status, "pending")
+        self.assertEqual(self.request().status, "released")
 
     def test_principal_paid_without_final_settlement_still_blocks_release(self):
         loan = self.loan()
@@ -338,7 +344,7 @@ class FixDepositTests(TestCase):
             )
 
     def test_withdrawal_release_rechecks_loans_and_cannot_post_twice(self):
-        withdrawal = self.request()
+        withdrawal = self.legacy_pending_request()
         loan = self.loan("100", date(2023, 1, 2))
         with self.assertRaises(ValidationError):
             review_withdrawal(self.user, withdrawal.pk, date(2023, 1, 2), True)
@@ -358,7 +364,7 @@ class FixDepositTests(TestCase):
         self.assertEqual(released.balance_after, Decimal("25000.00"))
 
     def test_failed_release_rolls_back_ledger_and_request_update_together(self):
-        withdrawal = self.request()
+        withdrawal = self.legacy_pending_request()
         with patch(
             "members.fix_deposit_services.FixDepositWithdrawal.save",
             side_effect=RuntimeError("posting failed"),
@@ -371,7 +377,7 @@ class FixDepositTests(TestCase):
         self.assertFalse(PaymentTransaction.objects.exists())
 
     def test_pending_request_does_not_debit_and_rejection_does_not_restart_cycle(self):
-        withdrawal = self.request()
+        withdrawal = self.legacy_pending_request()
         with self.assertRaises(ValidationError):
             self.request("100")
         rejected = review_withdrawal(
@@ -382,7 +388,7 @@ class FixDepositTests(TestCase):
         self.assertEqual(
             self.status(date(2023, 1, 2))["maturity_date"], date(2023, 1, 1)
         )
-        self.assertEqual(self.request("100", date(2023, 1, 2)).status, "pending")
+        self.assertEqual(self.request("100", date(2023, 1, 2)).status, "released")
 
     def test_rounding_never_exceeds_percentage_limits(self):
         self.opening_amount.amount = Decimal("100000.01")
@@ -436,7 +442,7 @@ class FixDepositTests(TestCase):
 
     def test_released_journal_and_opening_balance_are_protected(self):
         withdrawal = self.request()
-        released = review_withdrawal(self.user, withdrawal.pk, date(2023, 1, 1), True)
+        released = withdrawal
         entry = PaymentTransaction.objects.get(pk=released.ledger_transaction_id)
         with self.assertRaises(ProtectedError):
             entry.delete()
@@ -539,7 +545,7 @@ class FixDepositTests(TestCase):
             reverse("fix_withdrawal_review", args=[withdrawal.pk]),
             {"day": "2023-01-01", "decision": "release"},
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(self.status()["deposit_balance"], Decimal("25000.00"))
 
     def test_status_endpoint_filters_dates_and_district_access(self):

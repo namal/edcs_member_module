@@ -11,12 +11,12 @@
   {% endif %}
   {% if member.status == 'pending' %}
     <div class="alert border-accent-100 bg-accent-50 text-accent-700 mb-6">
-      This member is awaiting higher-level activation approval. Registration does not activate membership.
+      This legacy member is pending activation. Record activation in Membership Status.
     </div>
   {% endif %}
   {% if perms.members.add_memberstatusrequest and member.status != 'retired' %}
     <a class="btn btn-secondary mb-5 no-print"
-       href="{% url 'member_status_create' %}?member={{ member.pk }}">Request
+       href="{% url 'member_status_create' %}?member={{ member.pk }}">Record
       {% if member.status == 'active' %}
         inactivation
       {% elif member.status == 'inactive' %}
@@ -153,7 +153,7 @@
           <svg class="icon h-4 w-4 text-slate-600">
             <use href="#i-calendar" />
           </svg>
-        Admitted {{ member.admit_date|date:'d M Y' }}</span>
+        Board admission {{ member.member_admitted_date|date:'d M Y'|default:'Not recorded' }}</span>
       </div>
     </div>
   </section>
@@ -177,6 +177,7 @@
             <dt class="detail-label">Short Name</dt>
             <dd class="detail-value">
               {{ member.short_name }}
+                <p class="field-help">Computer name: {{ member.compare_name }} · {% if member.computer_name_matches %}Matches short name{% else %}Differs from short name{% endif %}</p>
             </dd>
           </div>
           <div>
@@ -216,6 +217,12 @@
             </dd>
           </div>
           <div>
+            <dt class="detail-label">Board admission date</dt>
+            <dd class="detail-value">
+              {{ member.member_admitted_date|date:'d F Y'|default:'Not recorded' }}
+            </dd>
+          </div>
+          <div>
             <dt class="detail-label">Admission date</dt>
             <dd class="detail-value">
               {{ member.admit_date|date:'d F Y' }}
@@ -226,6 +233,10 @@
             <dd class="detail-value">
               {{ member.pension_date|date:'d F Y'|default:'Not recorded' }}
             </dd>
+          </div>
+          <div>
+            <dt class="detail-label">Retirement date</dt>
+            <dd class="detail-value">{{ member.retirement_date|date:'d F Y'|default:'Not available' }}</dd>
           </div>
           <div>
             <dt class="detail-label">Member number</dt>

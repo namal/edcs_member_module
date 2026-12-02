@@ -396,7 +396,7 @@ class ContributionTests(TestCase):
         self.assertEqual(m.PaymentReceipt.objects.get().amount, Decimal("1500"))
         self.assertFalse(m.ApprovalRequest.objects.exists())
 
-    def test_higher_receipt_with_one_below_plan_manual_allocation_waits_for_approval(
+    def test_higher_receipt_with_one_below_plan_allocation_posts_immediately(
         self,
     ):
         self.policy()
@@ -410,9 +410,7 @@ class ContributionTests(TestCase):
             }
         )
         self.assertEqual(self.post(data).status_code, 302)
-        self.assertFalse(m.PaymentReceipt.objects.exists())
-        record = m.ApprovalRequest.objects.get()
-        self.assertEqual(self.approve(record).status, "approved")
+        self.assertFalse(m.ApprovalRequest.objects.exists())
         receipt = m.PaymentReceipt.objects.get()
         self.assertEqual(
             receipt.allocations.get(payment_type=self.types["Pension"]).amount,
@@ -430,35 +428,30 @@ class ContributionTests(TestCase):
         self.assertFalse(m.PaymentTransaction.objects.exists())
         self.assertFalse(m.PaymentReceipt.objects.exists())
 
-    def test_below_plan_waits_for_both_levels_then_posts_once(self):
+    def test_below_plan_posts_immediately_even_with_legacy_levels(self):
         self.policy()
         self.assertEqual(self.post(self.payload("750")).status_code, 302)
-        record = m.ApprovalRequest.objects.get()
-        self.assertEqual(record.module, PAYMENT_EXCEPTIONS)
-        self.assertFalse(m.PaymentReceipt.objects.exists())
-        self.assertFalse(m.PaymentTransaction.objects.exists())
-        decide(self.admin, record.pk, "approve", "First level payment review")
-        self.assertFalse(m.PaymentTransaction.objects.exists())
-        result = decide(self.admin, record.pk, "approve", "Second level payment review")
-        self.assertEqual(result.status, "approved")
         receipt = m.PaymentReceipt.objects.get()
-        self.assertEqual(receipt.approval_request_id, record.pk)
+        self.assertIsNone(receipt.approval_request_id)
         self.assertEqual(receipt.created_by, self.operator)
         self.assertEqual(
             receipt.allocations.aggregate(total=Sum("amount"))["total"], Decimal("750")
         )
-        with self.assertRaises(PermissionDenied):
-            decide(self.approvers[1], record.pk, "approve")
         self.assertEqual(m.PaymentTransaction.objects.count(), 5)
+        self.assertFalse(m.ApprovalRequest.objects.exists())
 
-    def test_single_category_pension_250_requires_approval(self):
+    def test_single_category_below_plan_pension_posts_immediately(self):
         self.policy()
-        self.post(self.payload("250", payment_type=self.types["Pension"].pk))
-        record = m.ApprovalRequest.objects.get()
-        self.assertEqual(self.approve(record).status, "approved")
+        self.assertEqual(
+            self.post(
+                self.payload("250", payment_type=self.types["Pension"].pk)
+            ).status_code,
+            302,
+        )
         entry = m.PaymentTransaction.objects.get()
         self.assertEqual(entry.payment_type, self.types["Pension"])
         self.assertEqual(entry.credit, Decimal("250"))
+        self.assertFalse(m.ApprovalRequest.objects.exists())
 
     def test_single_category_special_equal_or_above_is_automatic(self):
         for amount in ("500", "800"):
@@ -474,70 +467,44 @@ class ContributionTests(TestCase):
         self.assertEqual(m.PaymentReceipt.objects.count(), 2)
         self.assertFalse(m.ApprovalRequest.objects.exists())
 
-    def test_missing_or_incomplete_hierarchy_cannot_post_underpayment(self):
-        response = self.post(self.payload("750"))
-        self.assertContains(
-            response, "Configure an active Payment exceptions hierarchy"
-        )
-        self.assertFalse(m.PaymentReceipt.objects.exists())
+    def test_underpayment_does_not_need_a_configured_hierarchy(self):
+        self.assertEqual(self.post(self.payload("750")).status_code, 302)
         m.ApprovalHierarchy.objects.create(
-            name="Unconfigured", module=PAYMENT_EXCEPTIONS, action="add"
+            name="Unconfigured legacy policy", module=PAYMENT_EXCEPTIONS, action="add"
         )
-        self.assertEqual(self.post(self.payload("750")).status_code, 403)
-        self.assertFalse(m.PaymentTransaction.objects.exists())
+        self.assertEqual(self.post(self.payload("750")).status_code, 302)
+        self.assertEqual(m.PaymentReceipt.objects.count(), 2)
+        self.assertFalse(m.ApprovalRequest.objects.exists())
 
-    def test_rejection_and_cancellation_never_post_money(self):
-        self.policy()
-        for decision in ("reject", "cancel"):
-            self.post(self.payload("750"))
-            record = m.ApprovalRequest.objects.latest("pk")
-            actor = self.admin if decision == "reject" else self.operator
-            decide(actor, record.pk, decision, "Payment withdrawn from processing")
-        self.assertFalse(m.PaymentReceipt.objects.exists())
-        self.assertFalse(m.PaymentTransaction.objects.exists())
-
-    def test_admin_can_approve_an_exception_at_any_level_with_reason(self):
-        self.policy()
-        self.post(self.payload("750"))
-        record = m.ApprovalRequest.objects.get()
-        with self.assertRaises(ValidationError):
-            decide(self.admin, record.pk, "override_approve")
-        result = decide(
-            self.admin, record.pk, "override_approve", "Approved financial exception"
-        )
-        self.assertEqual(result.status, "approved")
-        self.assertTrue(
-            record.audit_events.filter(
-                is_override=True, reason="Approved financial exception"
-            ).exists()
-        )
-
-    def test_plan_change_during_approval_fails_without_credits(self):
-        self.policy()
-        self.post(self.payload("750"))
+    def test_plan_change_after_preview_requires_a_new_preview(self):
+        data = self.preview(self.payload("750"))
         row = self.plan.amounts.get(payment_type=self.types["Pension"])
         row.amount = 450
         row.save()
-        self.assertEqual(self.approve(m.ApprovalRequest.objects.get()).status, "failed")
+        response = self.client.post(reverse("contribution_create"), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors)
         self.assertFalse(m.PaymentReceipt.objects.exists())
         self.assertFalse(m.PaymentTransaction.objects.exists())
 
-    def test_inactive_category_during_approval_stops_application(self):
-        self.policy()
-        self.post(self.payload("750"))
+    def test_category_inactivated_after_preview_cannot_post(self):
+        data = self.preview(self.payload("750"))
         self.types["Pension"].is_active = False
         self.types["Pension"].save()
-        self.assertEqual(self.approve(m.ApprovalRequest.objects.get()).status, "failed")
+        response = self.client.post(reverse("contribution_create"), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors)
         self.assertFalse(m.PaymentTransaction.objects.exists())
 
-    def test_revoked_district_or_action_stops_final_approval(self):
-        self.policy()
-        self.post(self.payload("750"))
-        self.operator.assigned_districts.clear()
-        self.assertEqual(self.approve(m.ApprovalRequest.objects.get()).status, "failed")
+    def test_revoked_permission_after_preview_stops_posting(self):
+        data = self.preview(self.payload("750"))
+        self.operator.user_permissions.clear()
+        self.assertEqual(
+            self.client.post(reverse("contribution_create"), data).status_code, 403
+        )
         self.assertFalse(m.PaymentTransaction.objects.exists())
 
-    def test_duplicate_post_and_pending_submission_are_idempotent(self):
+    def test_duplicate_posts_are_idempotent_for_above_and_below_plan(self):
         data = self.preview(self.payload())
         for _ in range(2):
             self.assertEqual(
@@ -549,7 +516,8 @@ class ContributionTests(TestCase):
         below = self.preview(self.payload("750"))
         for _ in range(2):
             self.client.post(reverse("contribution_create"), below)
-        self.assertEqual(m.ApprovalRequest.objects.count(), 1)
+        self.assertFalse(m.ApprovalRequest.objects.exists())
+        self.assertEqual(m.PaymentReceipt.objects.count(), 2)
 
     def test_conflicting_operation_key_cannot_reuse_a_receipt(self):
         data = self.payload()
@@ -574,9 +542,7 @@ class ContributionTests(TestCase):
     def test_one_cent_is_exact_and_zero_allocations_do_not_create_zero_credits(self):
         self.policy()
         self.post(self.payload("0.01"))
-        self.assertEqual(
-            self.approve(m.ApprovalRequest.objects.get()).status, "approved"
-        )
+        self.assertFalse(m.ApprovalRequest.objects.exists())
         receipt = m.PaymentReceipt.objects.get()
         self.assertEqual(receipt.allocations.count(), 5)
         self.assertEqual(m.PaymentTransaction.objects.count(), 1)
@@ -627,7 +593,7 @@ class ContributionTests(TestCase):
             403,
         )
 
-    def test_direct_credit_form_cannot_bypass_below_plan_approval(self):
+    def test_direct_below_plan_credit_posts_with_audit_history(self):
         self.policy()
         response = self.client.post(
             reverse("payment_transaction_create"),
@@ -640,17 +606,13 @@ class ContributionTests(TestCase):
             },
         )
         self.assertEqual(response.status_code, 302)
-        self.assertFalse(m.PaymentTransaction.objects.exists())
-        self.assertEqual(
-            self.approve(m.ApprovalRequest.objects.get()).status, "approved"
-        )
         self.assertEqual(m.PaymentTransaction.objects.get().credit, Decimal("300"))
-        record = m.ApprovalRequest.objects.get()
+        self.assertFalse(m.ApprovalRequest.objects.exists())
         event = m.LedgerEvent.objects.get(
             record__source_model="members.paymenttransaction", action="created"
         )
-        self.assertEqual(event.snapshot["approval_reference"], record.reference)
-        self.assertEqual(event.snapshot["approval_request_id"], record.pk)
+        self.assertEqual(event.actor, self.operator)
+        self.assertNotIn("approval_request_id", event.snapshot)
 
     def test_plan_with_receipts_is_retained_without_an_error_page(self):
         self.post()
@@ -667,7 +629,7 @@ class ContributionTests(TestCase):
         self.assertTrue(m.PaymentPlan.objects.filter(pk=self.plan.pk).exists())
         self.assertEqual(m.PaymentReceipt.objects.count(), 1)
 
-    def test_direct_credit_without_hierarchy_and_request_context_save_are_blocked(self):
+    def test_direct_below_plan_credit_does_not_need_hierarchy(self):
         response = self.client.post(
             reverse("payment_transaction_create"),
             {
@@ -678,18 +640,18 @@ class ContributionTests(TestCase):
                 "debit": "0",
             },
         )
-        self.assertContains(response, "Configure an active Payment exceptions")
+        self.assertEqual(response.status_code, 302)
         token = ledger_actor.set(self.operator)
         try:
-            with self.assertRaises(ValidationError):
-                m.PaymentTransaction.objects.create(
-                    member=self.member,
-                    payment_type=self.types["Pension"],
-                    transaction_date=self.today,
-                    credit=250,
-                )
+            m.PaymentTransaction.objects.create(
+                member=self.member,
+                payment_type=self.types["Pension"],
+                transaction_date=self.today,
+                credit=250,
+            )
         finally:
             ledger_actor.reset(token)
+        self.assertEqual(m.PaymentTransaction.objects.count(), 2)
 
     def test_advanced_admin_allows_below_plan_and_disallows_receipt_mutation(
         self,
@@ -808,20 +770,10 @@ class ContributionTests(TestCase):
             404,
         )
 
-    def test_payment_exception_hierarchy_is_configurable(self):
-        form = HierarchyForm(
-            {
-                "name": "Payment exceptions",
-                "module": PAYMENT_EXCEPTIONS,
-                "action": "add",
-                "is_active": "on",
-                "reason": "Configure below-plan approval",
-            }
-        )
-        self.assertTrue(form.is_valid(), form.errors)
+    def test_payment_exception_configuration_has_been_removed(self):
         self.client.force_login(self.admin)
-        self.assertContains(
-            self.client.get(reverse("approval_hierarchy_create")), "Payment exceptions"
+        self.assertEqual(
+            self.client.get(reverse("approval_hierarchy_create")).status_code, 410
         )
 
 

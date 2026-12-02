@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  <div class="mb-7">
+    <p class="eyebrow">Monthly contributions</p>
+    <h1 class="page-title">Assign template to members</h1>
+    <p class="muted mt-2">
+      Choose individual members or select all members. Each plan receives its own copy of the monthly amounts and fixed settings.
+    </p>
+  </div>
+  <form method="post" class="card p-6">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="form-grid">
+      {% include 'components/field.html' with field=form.template %}
+      {% include 'components/field.html' with field=form.agreement_date %}
+      {% include 'components/field.html' with field=form.department %}
+      {% include 'components/field.html' with field=form.all_members %}
+      {% include 'components/field.html' with field=form.replace_existing %}
+    </div>
+    <fieldset class="mt-6">
+      <legend class="field-label">Individual members</legend>
+      {{ form.members.errors }}
+      <div class="mt-3 max-h-96 overflow-auto">{{ form.members }}</div>
+    </fieldset>
+    <div class="mt-6 flex gap-3">
+      <button class="btn btn-primary" data-submit-label="Assigning…">Assign template</button>
+      <a class="btn btn-secondary" href="{% url 'payment_plan_list' %}">Back to plans</a>
+    </div>
+  </form>
+{% endblock %}

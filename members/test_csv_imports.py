@@ -189,7 +189,16 @@ class CSVImportTests(TestCase):
         self.assertTrue(MemberMigrationRecord.objects.filter(pk=old.pk).exists())
 
     def test_payment_type_import_uses_defaults_and_preview_rolls_back(self):
-        batch = self.prepare("payment_types", rows=[{"name": "CSV Donation"}])
+        batch = self.prepare(
+            "payment_types",
+            rows=[
+                {
+                    "account_type": PaymentType.objects.first().account_type_id,
+                    "branch": self.branch.pk,
+                    "name": "CSV Donation",
+                }
+            ],
+        )
         self.assertEqual(batch.status, "preview", batch.errors)
         self.assertFalse(PaymentType.objects.filter(name="CSV Donation").exists())
         apply_import(batch.pk, self.admin)

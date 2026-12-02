@@ -23,11 +23,7 @@
         {% endif %}
       </div>
       <p class="field-help mt-2">
-        {% if user.is_superuser %}
-          System administrators can post directly without approval.
-        {% else %}
-          A credit below its configured payment-plan amount waits for Payment exceptions approval before posting.
-        {% endif %}
+        Valid entries post immediately, including contributions below the configured plan amount.
       </p>
       <p class="field-help mt-2">
         Fix Deposit monthly top-ups are credits. Fix Deposit withdrawals must be requested and released through Fix Deposit Loans &amp; Withdrawals.
@@ -57,7 +53,7 @@
                   id="entry-tab-account"
                   role="tab"
                   data-entry-tab="entry-panel-account"
-                  aria-controls="entry-panel-account">Member and payment type</button>
+                  aria-controls="entry-panel-account">Member and subaccount</button>
           <button type="button"
                   id="entry-tab-member-balance"
                   role="tab"
@@ -82,7 +78,7 @@
         <div class="transaction-entry-panels" data-entry-panels>
         {% endif %}
         <section class="form-section" id="entry-panel-account" data-entry-panel>
-          <h2 class="section-title mb-5">Member and payment type</h2>
+          <h2 class="section-title mb-5">Member and subaccount</h2>
           <div class="form-grid">
             {% include 'components/field.html' with field=form.member %}
             {% include 'components/field.html' with field=form.payment_type %}
@@ -90,9 +86,9 @@
               <div data-child-deposit-field>{% include 'components/field.html' with field=form.child_deposit %}</div>
             {% endif %}
           </div>
-          {% if entry %}<p class="field-help mt-4">The member and payment type stay fixed on saved entries.</p>{% endif %}
+          {% if entry %}<p class="field-help mt-4">The member and subaccount stay fixed on saved entries.</p>{% endif %}
           <p class="field-help mt-4" aria-live="polite">
-            Payment type interest rate: <output data-interest-rate>—</output>
+            Subaccount interest rate: <output data-interest-rate>—</output>
             · Calculation frequency: <output data-interest-frequency>—</output>.
             Interest is not automatically calculated or posted.
           </p>
@@ -131,13 +127,13 @@
             </div>
             <div class="mt-5 grid gap-5 sm:grid-cols-2">
               <div>
-                <h3 class="detail-label">Total member balance (all payment types)</h3>
+                <h3 class="detail-label">Total member balance (all subaccounts)</h3>
                 <p class="detail-value text-brand-700">
                   LKR <output data-member-balance>{{ balance_summary.total|floatformat:'2g'|default:'—' }}</output>
                 </p>
               </div>
               <div>
-                <h3 class="detail-label">Selected payment type balance</h3>
+                <h3 class="detail-label">Selected subaccount balance</h3>
                 <p class="detail-value">
                   LKR <output data-payment-type-balance>{{ selected_type_balance|floatformat:'2g'|default:'—' }}</output>
                 </p>
@@ -147,7 +143,7 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Payment type</th>
+                    <th>Subaccount</th>
                     <th>Balance (LKR)</th>
                   </tr>
                 </thead>

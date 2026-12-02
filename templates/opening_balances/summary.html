@@ -1,7 +1,7 @@
 <section class="card mt-6">
   <div class="card-heading">
     <div>
-      <h2 class="section-title">Opening balances by payment type</h2>
+      <h2 class="section-title">Opening balances by subaccount</h2>
       <p class="mt-1 text-xs text-slate-500">
         {% if balance.pk %}
           Balance as of {{ balance.balance_date|date:'d M Y' }}
@@ -21,7 +21,7 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th>Payment type</th>
+          <th>Subaccount</th>
           <th>Opening balance (LKR)</th>
         </tr>
       </thead>

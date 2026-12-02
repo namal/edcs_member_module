@@ -178,7 +178,7 @@ class LedgerMasterOfficerTests(TestCase):
             ).exists()
         )
 
-    def test_admin_master_edits_skip_approval_while_operator_edits_queue(self):
+    def test_admin_and_operator_master_edits_apply_immediately(self):
         operator = get_user_model().objects.create_user("master-operator")
         operator.assigned_districts.add(self.district)
         operator.user_permissions.set(
@@ -211,6 +211,6 @@ class LedgerMasterOfficerTests(TestCase):
             self.master_payload(name="Needs review"),
         )
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(m.ApprovalRequest.objects.get().status, "pending")
+        self.assertFalse(m.ApprovalRequest.objects.exists())
         self.lager.refresh_from_db()
-        self.assertEqual(self.lager.name, "Admin setup")
+        self.assertEqual(self.lager.name, "Needs review")

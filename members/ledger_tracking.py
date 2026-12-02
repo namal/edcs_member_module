@@ -48,6 +48,12 @@ TRACKED = {
         "childdeposit",
         "Child debit / credit",
     ),
+    "depositinterestquarter": (
+        "member",
+        "period_end",
+        "depositinterestyear",
+        "Quarterly payable interest",
+    ),
     "depositinterestyear": (
         "member",
         "calculated_through",
@@ -195,7 +201,7 @@ def ledger_context(obj, *, deleting=False, locking=True):
         "openingbalanceamount",
     }:
         raise ValidationError(
-            "This member is awaiting activation approval. Financial postings require an active membership."
+            "This legacy member is pending activation. Record activation in Membership Status before posting."
         )
     if ledger_actor.get() is not None:
         from .permissions import require_member_access
@@ -257,6 +263,7 @@ def ledger_context(obj, *, deleting=False, locking=True):
         and obj._meta.model_name in DATED_POSTINGS
         and effective_date(obj) < ledger.opened_on
         and not getattr(obj, "_annual_interest_posting", False)
+        and not getattr(obj, "_quarter_interest_posting", False)
     ):
         raise ValidationError(
             "New entries must be dated on or after the current ledger's transfer date."
@@ -279,7 +286,7 @@ def record_event(obj, ledger, record, action):
         actor = getattr(obj, "created_by", None) or getattr(obj, "recorded_by", None)
     name, epf = officer_identity(actor)
     snapshot = snapshot_record(obj)
-    if obj._meta.model_name == "memberstatusevent":
+    if obj._meta.model_name == "memberstatusevent" and obj.request.approval_id:
         snapshot["approval_request_id"] = obj.request.approval_id
         snapshot["approval_reference"] = obj.request.approval.reference
     approved = execution.get()

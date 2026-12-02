@@ -125,7 +125,7 @@ class OpeningBalanceTests(TestCase):
             reverse("opening_balance_list"), {"member": self.member.pk}
         )
         self.assertContains(response, "12,345.67")
-        self.assertContains(response, "Opening balances by payment type")
+        self.assertContains(response, "Opening balances by subaccount")
         self.assertContains(
             response, reverse("opening_balance_edit", args=[balance.pk])
         )
@@ -158,7 +158,7 @@ class OpeningBalanceTests(TestCase):
         response = self.client.get(reverse("opening_balance_create"))
         self.assertContains(response, "Already recorded")
         self.assertNotContains(response, "76,543.21")
-        self.assertNotContains(response, "Opening balances by payment type")
+        self.assertNotContains(response, "Opening balances by subaccount")
 
     def test_save_member_balances_and_exact_total(self):
         dividend = PaymentType.objects.create(name="Dividends")
@@ -436,7 +436,7 @@ class OpeningBalanceTests(TestCase):
         )
         for url in urls[:3]:
             response = self.client.get(url)
-            self.assertContains(response, "Opening balances by payment type")
+            self.assertContains(response, "Opening balances by subaccount")
             self.assertContains(response, "8,123.45")
             self.assertContains(
                 response, reverse("opening_balance_detail", args=[balance.pk])
@@ -448,7 +448,7 @@ class OpeningBalanceTests(TestCase):
             response = self.client.get(url)
             self.assertEqual(response.status_code, 200)
             self.assertNotContains(response, "8,123.45")
-            self.assertNotContains(response, "Opening balances by payment type")
+            self.assertNotContains(response, "Opening balances by subaccount")
 
     def test_selecting_member_for_new_payment_plan_shows_their_balances(self):
         self.create_balance(**{f"amount_{self.deposit.pk}": "8123.45"})

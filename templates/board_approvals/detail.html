@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  <div class="mb-7">
+    <a class="text-link" href="{% url 'board_approval_list' %}">Back to board approvals</a>
+    <h1 class="page-title mt-4">
+      Board approval #{{ batch.pk }}<span class="text-brand-600">.</span>
+    </h1>
+  </div>
+  <section class="card mb-6 p-6">
+    <dl class="grid gap-5 sm:grid-cols-2">
+      <div>
+        <dt class="detail-label">Board approval / admission date</dt>
+        <dd class="detail-value">
+          {{ batch.board_approval_date|date:'d F Y' }}
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">Board reference number</dt>
+        <dd class="detail-value">
+          {{ batch.board_reference_number|default:'—' }}
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">Recorded by</dt>
+        <dd class="detail-value">
+          {{ batch.recorded_by.get_full_name|default:batch.recorded_by.username }}
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">Recorded at</dt>
+        <dd class="detail-value">
+          {{ batch.recorded_at|date:'d M Y H:i' }}
+        </dd>
+      </div>
+      {% if batch.remarks %}
+        <div class="sm:col-span-2">
+          <dt class="detail-label">Remarks</dt>
+          <dd class="detail-value">
+            {{ batch.remarks|linebreaksbr }}
+          </dd>
+        </div>
+      {% endif %}
+    </dl>
+  </section>
+  <section class="card overflow-hidden">
+    <div class="card-heading">
+      <h2 class="section-title">Admitted members in your access</h2>
+    </div>
+    <table class="w-full text-left text-sm">
+      <thead>
+        <tr class="border-b border-slate-100 bg-slate-50">
+          <th class="px-6 py-3">Member number</th>
+          <th class="px-6 py-3">Name</th>
+          <th class="px-6 py-3">Admission date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in page_obj %}
+          <tr class="border-b border-slate-100">
+            <td class="px-6 py-4 font-mono">
+              {% if perms.members.view_member %}
+                <a class="text-link" href="{% url 'member_detail' item.member_id %}">{{ item.member.member_no }}</a>
+              {% else %}
+                {{ item.member.member_no }}
+              {% endif %}
+            </td>
+            <td class="px-6 py-4">{{ item.member.full_name }}</td>
+            <td class="px-6 py-4">{{ batch.board_approval_date|date:'d M Y' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'components/pagination.html' %}
+  </section>
+{% endblock %}

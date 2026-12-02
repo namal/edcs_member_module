@@ -17,6 +17,11 @@
       {{ record.payment_type.name }} · {{ record.year_start|date:'d M Y' }} – {{ record.year_end|date:'d M Y' }}
     </p>
   </div>
+  {% if record.interest_payable_account_id %}
+    <p class="alert">
+      Interest destination: {{ record.interest_payable_account }}. Interest is credited separately; the deposit principal carries forward without capitalization.
+    </p>
+  {% endif %}
   {% include 'interest/quarters.html' %}
   <section class="card mt-6 p-6">
     <dl class="grid gap-5 sm:grid-cols-3">
@@ -72,19 +77,41 @@
       </p>
     {% elif posting %}
       <p class="muted mt-5">
-        Posting credits the annual interest once on {{ record.year_end|date:'d M Y' }} and protects this account's earlier balances from changes.
+        {% if record.interest_payable_account_id %}
+          Each completed three-month period is credited once to {{ record.interest_payable_account }}. Main deposit principal is unchanged. Posted quarters retain their balances, eligible months, rate and audit history.
+        {% else %}
+          Posting credits the annual interest once on {{ record.year_end|date:'d M Y' }} and protects this account's earlier balances from changes.
+        {% endif %}
       </p>
       {% if can_post %}
         <form method="post" class="mt-5">
           {% csrf_token %}
           <input type="hidden" name="calculation_hash" value="{{ calculation_hash }}">
-          <button class="btn btn-primary" data-submit-label="Posting interest…">Post annual interest &amp; carry forward</button>
+          <button class="btn btn-primary" data-submit-label="Posting interest…">
+            {% if record.interest_payable_account_id %}
+              Post completed quarterly interest
+            {% else %}
+              Post annual interest &amp; carry forward
+            {% endif %}
+          </button>
         </form>
       {% else %}
-        <p class="field-help mt-5">The financial year must end before interest can be credited.</p>
+        <p class="field-help mt-5">
+          {% if record.interest_payable_account_id %}
+            No completed unposted quarters are available. Posting is allowed after the quarter has ended.
+          {% else %}
+            The financial year must end before interest can be credited.
+          {% endif %}
+        </p>
       {% endif %}
     {% elif perms.members.change_depositinterestyear %}
-      <a class="btn btn-primary mt-5" href="{% url post_url_name record.pk %}">Review year-end posting</a>
+      <a class="btn btn-primary mt-5" href="{% url post_url_name record.pk %}">
+        {% if record.interest_payable_account_id %}
+          Review quarterly posting
+        {% else %}
+          Review year-end posting
+        {% endif %}
+      </a>
     {% endif %}
   </section>
   {% if perms.members.view_depositinterestyear %}

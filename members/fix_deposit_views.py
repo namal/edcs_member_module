@@ -367,7 +367,7 @@ def fix_withdrawal_create(request, pk):
         request,
         account,
         AmountActionForm,
-        "Request Fix Deposit withdrawal",
+        "Release Fix Deposit withdrawal",
         lambda data: request_withdrawal(
             request.user, account.pk, data["day"], data["amount"], data["notes"]
         ),

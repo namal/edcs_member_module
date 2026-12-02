@@ -152,17 +152,18 @@ class MembershipStatusTests(TestCase):
             "Source records and reason verified by higher-level reviewer.",
         )
 
-    def test_request_captures_identity_reason_requester_and_preserves_old_state(self):
+    def test_request_captures_identity_reason_requester_and_applies_immediately(self):
         request = self.submit()
         self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "active")
+        self.assertEqual(self.member.status, "inactive")
         self.assertEqual(request.requested_by, self.operator)
         self.assertEqual(request.snapshot["ledger_code"], self.lager.code)
         self.assertEqual(request.snapshot["member_no"], self.member.member_no)
         self.assertEqual(request.snapshot["district"], self.branch.name)
         self.assertEqual(request.snapshot["zonal_office"], self.office.name)
-        self.assertEqual(request.state, "pending")
+        self.assertEqual(request.state, "applied")
         self.assertIsNotNone(request.requested_at)
+        self.assertIsNone(request.approval_id)
 
     def test_inactivate_then_reactivate_uses_same_ledger_balances_and_new_active_period(
         self,
@@ -170,7 +171,6 @@ class MembershipStatusTests(TestCase):
         initial_ledger = self.ledger.pk
         initial_entries = m.PaymentTransaction.objects.count()
         request = self.submit()
-        self.approve(request)
         self.member.refresh_from_db()
         request.refresh_from_db()
         self.assertEqual(self.member.status, "inactive")
@@ -178,7 +178,6 @@ class MembershipStatusTests(TestCase):
         period = self.member.active_periods.get()
         self.assertIsNotNone(period.ended_at)
         second = self.submit(kind="reactivate", reason="eligibility_restored")
-        self.approve(second)
         self.member.refresh_from_db()
         second.refresh_from_db()
         self.assertEqual(self.member.status, "active")
@@ -198,56 +197,6 @@ class MembershipStatusTests(TestCase):
         self.assertTrue(
             m.AuditLog.objects.filter(source_model="members.memberstatusevent").exists()
         )
-
-    def test_all_levels_are_required_and_requester_cannot_self_approve(self):
-        self.level.approvers.add(self.operator)
-        level = m.ApprovalLevel.objects.create(
-            hierarchy=self.policy, position=2, name="Final approval"
-        )
-        level.approvers.add(self.second)
-        request = self.submit()
-        self.assertFalse(decision_rights(self.operator, request.approval)["approve"])
-        with self.assertRaises(PermissionDenied):
-            self.approve(request, self.operator)
-        self.approve(request)
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "active")
-        self.approve(request, self.second)
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "inactive")
-
-    def test_administrator_requests_also_require_another_approver(self):
-        request = submit_status_request(
-            self.admin,
-            self.member.pk,
-            "inactivate",
-            "administrative",
-            "Administrator requests a documented membership review.",
-            timezone.localdate(),
-        )
-        self.assertFalse(decision_rights(self.admin, request.approval)["override"])
-        with self.assertRaises(PermissionDenied):
-            decide(
-                self.admin,
-                request.approval_id,
-                "override_approve",
-                "Cannot approve my own request",
-            )
-        self.approve(request)
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "inactive")
-
-    def test_missing_or_self_only_policy_cannot_submit(self):
-        self.policy.is_active = False
-        self.policy.save()
-        with self.assertRaises(ValidationError):
-            self.submit()
-        self.policy.is_active = True
-        self.policy.save()
-        self.level.approvers.set([self.operator])
-        with self.assertRaises(ValidationError):
-            self.submit()
-        self.assertFalse(m.MemberStatusRequest.objects.exists())
 
     def test_invalid_blank_or_short_reason_cannot_be_submitted(self):
         for reason, description in [
@@ -285,76 +234,6 @@ class MembershipStatusTests(TestCase):
                 timezone.localdate(),
             )
 
-    def test_only_one_open_request_and_repeated_approval_cannot_duplicate_events(self):
-        request = self.submit()
-        with self.assertRaises(ValidationError):
-            self.submit()
-        self.approve(request)
-        with self.assertRaises(PermissionDenied):
-            self.approve(request)
-        self.assertEqual(self.member.status_events.count(), 1)
-
-    def test_rejection_and_cancellation_preserve_status_and_keep_requests(self):
-        request = self.submit()
-        decide(
-            self.reviewer,
-            request.approval_id,
-            "reject",
-            "The evidence does not justify inactivation.",
-        )
-        request.refresh_from_db()
-        self.assertEqual(request.state, "rejected")
-        second = self.submit()
-        decide(
-            self.operator,
-            second.approval_id,
-            "cancel",
-            "Withdraw the mistaken request.",
-        )
-        second.refresh_from_db()
-        self.assertEqual(second.state, "cancelled")
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "active")
-        self.assertEqual(self.member.status_requests.count(), 2)
-
-    def test_revoked_lager_access_is_rechecked_at_final_approval(self):
-        request = self.submit()
-        m.Lager.objects.filter(pk=self.lager.pk).update(maintenance_officer=self.other)
-        result = self.approve(request)
-        self.assertEqual(result.status, "failed")
-        request.refresh_from_db()
-        self.assertEqual(request.state, "failed")
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "active")
-
-    def test_assigned_reviewer_outside_lager_can_review_only_assigned_requests(self):
-        request = self.submit()
-        self.assertTrue(
-            visible_requests(self.reviewer).filter(pk=request.approval_id).exists()
-        )
-        self.assertFalse(
-            visible_status_requests(self.second).filter(pk=request.pk).exists()
-        )
-        self.client.force_login(self.reviewer)
-        self.assertEqual(
-            self.client.get(
-                reverse("member_status_detail", args=[request.pk])
-            ).status_code,
-            200,
-        )
-        self.assertEqual(
-            self.client.get(
-                reverse("approval_request_detail", args=[request.approval_id])
-            ).status_code,
-            200,
-        )
-        self.assertEqual(
-            self.client.post(
-                reverse("member_status_create"), self.payload()
-            ).status_code,
-            403,
-        )
-
     def test_supporting_document_is_private_and_not_stored_in_audit_json(self):
         file = SimpleUploadedFile(
             "resignation.pdf",
@@ -371,7 +250,7 @@ class MembershipStatusTests(TestCase):
             .first()
             .after,
         )
-        self.client.force_login(self.reviewer)
+        self.client.force_login(self.operator)
         response = self.client.get(
             reverse("member_status_document", args=[document.pk])
         )
@@ -402,10 +281,9 @@ class MembershipStatusTests(TestCase):
                 self.submit(files=[file])
         self.assertFalse(m.MemberStatusRequest.objects.exists())
 
-    def test_future_approval_waits_for_date_then_applies_once(self):
+    def test_future_status_change_applies_once_on_effective_date(self):
         day = timezone.localdate() + timedelta(days=2)
         request = self.submit(effective_date=day)
-        self.approve(request)
         request.refresh_from_db()
         self.member.refresh_from_db()
         self.assertEqual(request.state, "scheduled")
@@ -425,7 +303,7 @@ class MembershipStatusTests(TestCase):
         self.member.refresh_from_db()
         self.assertEqual(self.member.status, "inactive")
 
-    def test_general_edit_and_queryset_cannot_bypass_status_approval(self):
+    def test_general_edit_and_queryset_must_record_status_reasons(self):
         token = ledger_actor.set(self.operator)
         try:
             self.member.status = "inactive"
@@ -438,7 +316,7 @@ class MembershipStatusTests(TestCase):
         self.member.refresh_from_db()
         self.assertEqual(self.member.status, "active")
 
-    def test_new_registration_is_pending_and_queues_activation(self):
+    def test_new_registration_is_active_without_approval(self):
         data = {
             "district": self.branch.pk,
             "office_location": self.office.pk,
@@ -461,16 +339,14 @@ class MembershipStatusTests(TestCase):
         response = self.client.post(reverse("member_create"), data)
         self.assertEqual(response.status_code, 302)
         new = m.Member.objects.get(member_no="STATUS-NEW")
-        self.assertEqual(new.status, "pending")
-        request = new.status_requests.get()
-        self.assertEqual(request.kind, "activate")
-        self.approve(request)
-        new.refresh_from_db()
         self.assertEqual(new.status, "active")
+        self.assertFalse(new.status_requests.exists())
+        self.assertFalse(m.ApprovalRequest.objects.exists())
+        self.assertIsNone(new.member_admitted_date)
         self.assertEqual(new.ledgers.count(), 1)
         self.assertEqual(new.active_periods.count(), 1)
 
-    def test_new_registration_is_rolled_back_if_approval_not_configured(self):
+    def test_new_registration_succeeds_without_any_approval_policy(self):
         self.policy.is_active = False
         self.policy.save()
         response = self.client.post(
@@ -494,8 +370,8 @@ class MembershipStatusTests(TestCase):
                 "status": "active",
             },
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(m.Member.objects.filter(member_no="NO-POLICY").exists())
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(m.Member.objects.get(member_no="NO-POLICY").status, "active")
 
     def test_state_machine_and_backdated_dates_are_rejected(self):
         with self.assertRaises(ValidationError):
@@ -585,7 +461,6 @@ class MembershipStatusTests(TestCase):
         from .lager_activity import activity_query, decorate_event
 
         request = self.submit()
-        self.approve(request)
         rows = list(
             activity_query(
                 m.Member.objects.filter(pk=self.member.pk),
@@ -599,17 +474,9 @@ class MembershipStatusTests(TestCase):
         self.assertEqual(row["event_details"], request.description)
         self.assertEqual(row["url"], reverse("member_status_detail", args=[request.pk]))
 
-    def test_approval_decision_requires_a_reason(self):
-        request = self.submit()
-        with self.assertRaises(ValidationError):
-            decide(self.reviewer, request.approval_id, "approve", "")
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "active")
-
     def test_scheduled_request_does_not_apply_after_ownership_is_revoked(self):
         day = timezone.localdate() + timedelta(days=1)
         request = self.submit(effective_date=day)
-        self.approve(request)
         m.Lager.objects.filter(pk=self.lager.pk).update(maintenance_officer=self.other)
         with patch("django.utils.timezone.localdate", return_value=day):
             result = apply_due_status_requests()
@@ -618,119 +485,3 @@ class MembershipStatusTests(TestCase):
         self.assertEqual(self.member.status, "active")
         request.refresh_from_db()
         self.assertEqual(request.state, "failed")
-
-    def test_direct_status_application_cannot_bypass_approval_levels(self):
-        from .status_services import approve_status_request
-
-        request = self.submit()
-        with self.assertRaises(PermissionDenied):
-            approve_status_request(request.approval, self.reviewer)
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "active")
-
-    def test_requester_can_approve_when_administrator_explicitly_allows_it(self):
-        self.operator.user_permissions.add(
-            Permission.objects.get(
-                codename="change_memberstatusrequest", content_type__app_label="members"
-            )
-        )
-        self.level.allow_self_approval = True
-        self.level.save()
-        self.level.approvers.set([self.operator])
-        request = self.submit()
-        self.assertTrue(request.approval.steps[0]["allow_self_approval"])
-        self.assertTrue(decision_rights(self.operator, request.approval)["approve"])
-        self.approve(request, self.operator)
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "inactive")
-
-    def test_workflow_self_approval_does_not_skip_a_later_manager_level(self):
-        self.operator.user_permissions.add(
-            Permission.objects.get(
-                codename="change_memberstatusrequest", content_type__app_label="members"
-            )
-        )
-        self.level.allow_self_approval = True
-        self.level.save()
-        self.level.approvers.set([self.operator])
-        manager = m.ApprovalLevel.objects.create(
-            hierarchy=self.policy,
-            position=2,
-            name="Manager approval",
-            allow_self_approval=False,
-        )
-        manager.approvers.add(self.reviewer)
-        request = self.submit()
-        self.approve(request, self.operator)
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "active")
-        self.assertFalse(
-            decision_rights(
-                self.operator, m.ApprovalRequest.objects.get(pk=request.approval_id)
-            )["approve"]
-        )
-        self.approve(request, self.reviewer)
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "inactive")
-
-    def test_admin_requester_cannot_override_a_later_level_that_disallows_self_approval(
-        self,
-    ):
-        self.level.allow_self_approval = True
-        self.level.save()
-        self.level.approvers.set([self.admin])
-        manager = m.ApprovalLevel.objects.create(
-            hierarchy=self.policy, position=2, name="Another manager required"
-        )
-        manager.approvers.add(self.reviewer)
-        request = submit_status_request(
-            self.admin,
-            self.member.pk,
-            "inactivate",
-            "administrative",
-            "Documented administrative membership request.",
-            timezone.localdate(),
-        )
-        rights = decision_rights(self.admin, request.approval)
-        self.assertTrue(rights["approve"])
-        self.assertFalse(rights["override"])
-        with self.assertRaises(PermissionDenied):
-            decide(
-                self.admin,
-                request.approval_id,
-                "override_approve",
-                "Cannot skip required manager approval.",
-            )
-        self.approve(request, self.admin)
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "active")
-        self.approve(request, self.reviewer)
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "inactive")
-
-    def test_pending_request_keeps_captured_self_approval_rules_after_policy_edit(self):
-        self.operator.user_permissions.add(
-            Permission.objects.get(
-                codename="change_memberstatusrequest", content_type__app_label="members"
-            )
-        )
-        self.level.approvers.add(self.operator)
-        request = self.submit()
-        self.level.allow_self_approval = True
-        self.level.save()
-        self.assertFalse(decision_rights(self.operator, request.approval)["approve"])
-
-    def test_request_payload_cannot_enable_self_approval(self):
-        self.operator.user_permissions.add(
-            Permission.objects.get(
-                codename="change_memberstatusrequest", content_type__app_label="members"
-            )
-        )
-        self.level.approvers.add(self.operator)
-        response = self.client.post(
-            reverse("member_status_create"), self.payload(allow_self_approval="on")
-        )
-        self.assertEqual(response.status_code, 302)
-        request = m.MemberStatusRequest.objects.get()
-        self.assertFalse(request.approval.steps[0]["allow_self_approval"])
-        self.assertFalse(decision_rights(self.operator, request.approval)["approve"])

@@ -40,7 +40,7 @@
       {% for contribution in plan.amounts.all %}
         <div>
           <dt class="detail-label">
-            {{ contribution.payment_type.name }}
+            {{ contribution.payment_type }}
             {% if not contribution.payment_type.is_active %}<span class="text-brand-700">(inactive)</span>{% endif %}
           </dt>
           <dd class="detail-value">

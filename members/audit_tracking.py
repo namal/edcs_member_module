@@ -22,6 +22,8 @@ SENSITIVE = {
 }
 VOLATILE = {"updated_at", "last_login"}
 MODULES = {
+    "boardapproval": ("boardapproval", "Board approvals"),
+    "boardapprovalmember": ("boardapproval", "Board approvals"),
     "memberstatusrequest": ("memberstatusrequest", "Membership status"),
     "memberstatusdocument": ("memberstatusrequest", "Membership status"),
     "memberstatusevent": ("memberstatusrequest", "Membership status"),
@@ -44,6 +46,7 @@ MODULES = {
     "paymenttransaction": ("paymenttransaction", "Debit / Credit & contributions"),
     "childdeposittransaction": ("childdeposit", "Child deposits"),
     "childdepositinterestyear": ("depositinterestyear", "Quarterly interest"),
+    "depositinterestquarter": ("depositinterestyear", "Quarterly interest"),
     "openingbalanceamount": ("openingbalance", "Opening balances"),
     "fixdepositloan": ("fixdepositaccount", "Fix Deposit loans & withdrawals"),
     "fixloanentry": ("fixdepositaccount", "Fix Deposit loans & withdrawals"),

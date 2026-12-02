@@ -15,7 +15,7 @@
       </div>
       <h2 class="section-title my-5">Monthly contribution amounts</h2>
       <p class="muted mb-5">
-        Choose payment types by entering their monthly amounts. A blank or zero amount leaves a type out. Editing this template does not change any assigned member plan.
+        Choose subaccounts by entering their monthly amounts. A blank or zero amount leaves a type out. Editing this template does not change any assigned member plan.
       </p>
       <div class="form-grid">
         {% for field, fixed in form.contribution_rows %}
@@ -29,7 +29,7 @@
             {% for error in fixed.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
           </div>
         {% empty %}
-          <p>Add an active payment type first.</p>
+          <p>Add an active subaccount first.</p>
         {% endfor %}
       </div>
       <p class="detail-value mt-5">

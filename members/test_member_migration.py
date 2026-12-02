@@ -1,3 +1,4 @@
+from datetime import date
 import csv
 from io import StringIO
 from pathlib import Path
@@ -252,7 +253,9 @@ class MemberMigrationTests(TestCase):
             reverse("member_migration_edit", args=[record.pk]), record.data
         )
         self.assertEqual(response.status_code, 200)
-        self.assertIn("date_of_birth", response.context["form"].errors)
+        self.assertEqual(
+            response.context["form"].cleaned_data["date_of_birth"], date(1990, 5, 2)
+        )
         self.assertIn("district", response.context["form"].errors)
         self.assertFalse(Member.objects.exists())
         record.refresh_from_db()
@@ -268,14 +271,14 @@ class MemberMigrationTests(TestCase):
             record.member_id, getattr(response.context, "form", response.content)
         )
         member = record.member
-        self.assertEqual(member.status, Member.Status.PENDING)
+        self.assertEqual(member.status, Member.Status.ACTIVE)
         self.assertEqual(member.phone_mobile, "0771234567")
         self.assertIsNotNone(member.expected_retirement_date)
         self.assertTrue(member.ledgers.exists())
         self.assertIsNotNone(record.completed_at)
         self.assertRedirects(
             response,
-            reverse("member_status_detail", args=[member.status_requests.get().pk]),
+            reverse("member_detail", args=[member.pk]),
         )
         dashboard = self.client.get(reverse("dashboard"))
         self.assertEqual(dashboard.context["migration_count"], 0)
@@ -287,12 +290,19 @@ class MemberMigrationTests(TestCase):
         )
         self.assertEqual(Member.objects.count(), 1)
 
-    def test_failed_activation_rolls_back_member_and_keeps_migration_record(self):
+    def test_registration_failure_rolls_back_member_and_keeps_migration_record(self):
+        from unittest.mock import patch
+        from django.core.exceptions import ValidationError
+
         record = self.import_record()
-        response = self.client.post(
-            reverse("member_migration_edit", args=[record.pk]),
-            self.complete_payload(record),
-        )
+        with patch(
+            "members.transfer_services.initialize_member_ledger",
+            side_effect=ValidationError("Ledger initialization failed"),
+        ):
+            response = self.client.post(
+                reverse("member_migration_edit", args=[record.pk]),
+                self.complete_payload(record),
+            )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["form"].errors)
         self.assertFalse(Member.objects.exists())

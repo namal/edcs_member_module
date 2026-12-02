@@ -116,18 +116,14 @@ class MemberRecordTests(TestCase):
             Decimal("1000"),
         )
 
-    def test_remaining_credit_waits_with_below_plan_receipt_until_approval(self):
+    def test_remaining_credit_posts_with_below_plan_receipt(self):
         test_contributions.ContributionTests.policy(self)
         self.client.force_login(self.operator)
         data = self.payload("2000", remaining_payment_type=self.types["Share"].pk)
         for row in self.plan.amounts.filter(amount__gt=0):
             data[f"allocated_{row.payment_type_id}"] = str(row.amount / 2)
         self.assertEqual(self.post(data).status_code, 302)
-        self.assertFalse(m.PaymentReceipt.objects.exists())
-        self.assertFalse(m.PaymentTransaction.objects.exists())
-        record = m.ApprovalRequest.objects.get()
-        result = test_contributions.ContributionTests.approve(self, record)
-        self.assertEqual(result.status, "approved")
+        self.assertFalse(m.ApprovalRequest.objects.exists())
         self.assertEqual(m.PaymentReceipt.objects.count(), 1)
         self.assertEqual(
             m.PaymentTransaction.objects.get(payment_type=self.types["Share"]).credit,
@@ -195,29 +191,29 @@ class MemberRecordTests(TestCase):
             self.assertIn(name, form.errors)
         self.assertFalse(m.PaymentTransaction.objects.exists())
 
-    def test_gender_master_drives_member_choices_and_protects_used_codes(self):
-        custom = m.Gender.objects.create(code="custom", name="Custom gender")
+    def test_title_master_drives_member_choices_and_protects_used_names(self):
+        custom = m.Title.objects.create(code="dr", name="Dr.")
         form = MemberForm(
-            self.member_payload(gender=custom.code),
+            self.member_payload(title=custom.name),
             instance=self.member,
             user=self.admin,
         )
         self.assertTrue(form.is_valid(), form.errors)
         member = form.save()
-        self.assertEqual(member.get_gender_display(), "Custom gender")
+        self.assertEqual(member.title, "Dr.")
         with transaction.atomic(), self.assertRaises(ProtectedError):
             custom.delete()
         custom.is_active = False
         custom.save()
         self.assertIn(
-            (custom.code, custom.name),
-            MemberForm(instance=member).fields["gender"].choices,
+            (custom.name, custom.name),
+            MemberForm(instance=member).fields["title"].choices,
         )
         self.assertNotIn(
-            (custom.code, custom.name), MemberForm().fields["gender"].choices
+            (custom.name, custom.name), MemberForm().fields["title"].choices
         )
-        self.assertEqual(self.client.get(reverse("gender_list")).status_code, 200)
-        self.assertEqual(self.client.get(reverse("gender_create")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("title_list")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("title_create")).status_code, 200)
 
     def test_audit_records_actor_and_before_after_for_form_and_bulk_update(self):
         response = self.client.post(

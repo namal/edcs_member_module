@@ -343,7 +343,7 @@ def request_withdrawal(actor, account_pk, day, amount, notes=""):
     )
     withdrawal.full_clean()
     withdrawal.save()
-    return withdrawal
+    return _finish_withdrawal(actor, withdrawal, account, day, True)
 
 
 @transaction.atomic
@@ -353,6 +353,10 @@ def review_withdrawal(actor, withdrawal_pk, day, release, notes=""):
     )
     account = _locked_account(actor, withdrawal.account_id, "change")
     withdrawal = FixDepositWithdrawal.objects.select_for_update().get(pk=withdrawal.pk)
+    return _finish_withdrawal(actor, withdrawal, account, day, release, notes)
+
+
+def _finish_withdrawal(actor, withdrawal, account, day, release, notes=""):
     if withdrawal.status != FixDepositWithdrawal.Status.PENDING:
         raise ValidationError("This request has already been reviewed.")
     if day < withdrawal.requested_on or day > timezone.localdate():
@@ -367,6 +371,7 @@ def review_withdrawal(actor, withdrawal_pk, day, release, notes=""):
                 "The deposit balance changed; the requested amount exceeds the current withdrawal limit."
             )
         entry = PaymentTransaction(
+            source=PaymentTransaction.Source.WITHDRAWAL,
             member=account.member,
             payment_type=account.policy.payment_type,
             transaction_date=day,

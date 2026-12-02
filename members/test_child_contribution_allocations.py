@@ -314,17 +314,12 @@ class ChildContributionAllocationTests(TestCase):
             403,
         )
 
-    def test_below_plan_receipt_waits_for_approval_before_child_is_credited(self):
+    def test_below_plan_receipt_credits_child_immediately(self):
         test_contributions.ContributionTests.policy(self)
         data = self.payload()
         data[f"allocated_{self.types['Fix Deposit'].pk}"] = "100"
         data["remaining-0-amount"] = "900"
         self.assertEqual(self.post(data).status_code, 302)
-        self.assertFalse(m.ChildDepositTransaction.objects.exists())
-        self.assertFalse(m.PaymentReceipt.objects.exists())
-        record = m.ApprovalRequest.objects.get()
-        self.assertEqual(
-            test_contributions.ContributionTests.approve(self, record).status,
-            "approved",
-        )
+        self.assertTrue(m.PaymentReceipt.objects.exists())
+        self.assertFalse(m.ApprovalRequest.objects.exists())
         self.assertEqual(m.ChildDepositTransaction.objects.get().credit, Decimal("500"))

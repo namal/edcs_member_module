@@ -262,7 +262,7 @@ class AuditPostingTests(TestCase):
             m.Member.objects.filter(pk=self.member.pk).update(
                 office_address="Audited office"
             )
-            gender = m.Gender.objects.create(code="audit-gender", name="Audit gender")
+            gender = m.Title.objects.create(code="audit-title", name="Audit title")
             self.entry()
             gender.delete()
         finally:
@@ -278,7 +278,7 @@ class AuditPostingTests(TestCase):
         )
         self.assertTrue(
             m.AuditLog.objects.filter(
-                module="gender", action="deleted", actor_id=self.admin.pk
+                module="title", action="deleted", actor_id=self.admin.pk
             ).exists()
         )
         self.assertTrue(

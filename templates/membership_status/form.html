@@ -2,9 +2,9 @@
 
 {% block content %}
   <a class="text-link mb-5" href="{% url 'member_status_list' %}">← Membership Status</a>
-  <h1 class="page-title mb-3">Request membership status change</h1>
+  <h1 class="page-title mb-3">Change membership status</h1>
   <p class="muted mb-6">
-    Select a member from your assigned Lagers. The current status stays in place until the configured workflow approvals and the effective date.
+    Select a member from your assigned Lagers. Changes take effect immediately or on the selected future effective date.
   </p>
   <section class="form-section">
     <h2 class="section-title mb-5">1. Select member</h2>
@@ -59,7 +59,7 @@
           Requested by and request time are recorded automatically. A valid reason and detailed description are required. Supporting documents are private. Reactivation keeps the same ledger and starts a new active membership period when applied.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <button class="btn btn-primary" data-submit-label="Submitting…">Submit for higher-level approval</button>
+          <button class="btn btn-primary" data-submit-label="Submitting…">Save status change</button>
           <a class="btn btn-secondary" href="{% url 'member_status_list' %}">Cancel</a>
         </div>
       </form>

@@ -8,6 +8,7 @@ from members.deposit_interest import (
     financial_year_start,
     interest_report,
     post_interest_year,
+    post_interest_quarters,
     save_interest_year,
 )
 from members.child_interest import (
@@ -36,7 +37,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--post-ended",
             action="store_true",
-            help="Credit annual interest once for financial years that have ended.",
+            help="Post completed payable-interest quarters and close ended financial years once.",
         )
 
     def handle(self, *args, **options):
@@ -65,6 +66,12 @@ class Command(BaseCommand):
                         financial_year_start(year),
                     )
                     saved += 1
+                    if (
+                        options["post_ended"]
+                        and record.interest_payable_account_id
+                        and not record.posted_at
+                    ):
+                        post_interest_quarters(record.pk)
                     if (
                         options["post_ended"]
                         and not record.posted_at

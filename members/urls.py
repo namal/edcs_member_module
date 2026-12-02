@@ -1,6 +1,7 @@
 from django.urls import path
 from . import (
     balance_views,
+    board_views,
     status_views,
     year_end_views,
     audit_views,
@@ -20,6 +21,45 @@ from . import (
 )
 
 urlpatterns = [
+    path(
+        "members/department-report/",
+        views.department_member_report,
+        name="department_member_report",
+    ),
+    path(
+        "payment-plans/assign-template/",
+        payment_views.payment_plan_bulk_assign,
+        name="payment_plan_bulk_assign",
+    ),
+    path("account-types/", payment_views.account_type_list, name="account_type_list"),
+    path(
+        "account-types/new/",
+        payment_views.account_type_form,
+        name="account_type_create",
+    ),
+    path(
+        "account-types/<int:pk>/edit/",
+        payment_views.account_type_form,
+        name="account_type_edit",
+    ),
+    path(
+        "account-types/<int:pk>/delete/",
+        payment_views.account_type_delete,
+        name="account_type_delete",
+    ),
+    path(
+        "board-approvals/", board_views.board_approval_list, name="board_approval_list"
+    ),
+    path(
+        "board-approvals/new/",
+        board_views.board_approval_create,
+        name="board_approval_create",
+    ),
+    path(
+        "board-approvals/<int:pk>/",
+        board_views.board_approval_detail,
+        name="board_approval_detail",
+    ),
     path(
         "members/migration/", views.member_migration_list, name="member_migration_list"
     ),
@@ -78,10 +118,10 @@ urlpatterns = [
         name="audit_log_delete",
     ),
     path("members/audit/", views.member_audit, name="member_audit"),
-    path("genders/", views.gender_list, name="gender_list"),
-    path("genders/new/", views.gender_form, name="gender_create"),
-    path("genders/<int:pk>/edit/", views.gender_form, name="gender_edit"),
-    path("genders/<int:pk>/delete/", views.gender_delete, name="gender_delete"),
+    path("titles/", views.title_list, name="title_list"),
+    path("titles/new/", views.title_form, name="title_create"),
+    path("titles/<int:pk>/edit/", views.title_form, name="title_edit"),
+    path("titles/<int:pk>/delete/", views.title_delete, name="title_delete"),
     path(
         "contributions/", contribution_views.contribution_list, name="contribution_list"
     ),
@@ -509,6 +549,7 @@ urlpatterns = [
 ]
 
 for kind, prefix in [
+    ("department-types", "department_type"),
     ("subdivisions", "subdivision"),
     ("schools", "school"),
     ("lagers", "lager"),

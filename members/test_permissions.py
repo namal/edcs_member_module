@@ -15,7 +15,9 @@ from .models import (
     DepositInterestYear,
     FixDepositAccount,
     FixDepositPolicy,
-    Gender,
+    Title,
+    AccountType,
+    DepartmentType,
     Lager,
     Member,
     OfficeLocation,
@@ -88,7 +90,9 @@ class WorkspacePermissionTests(TestCase):
         child_type = ChildDepositType.objects.get(name="Child Savings")
         fix_policy = FixDepositPolicy.objects.get(name="Fix Deposit Rules")
         cls.records = {
-            "gender": Gender.objects.get(code="female"),
+            "title": Title.objects.get(name="Ms."),
+            "account_type": AccountType.objects.get(name="Special Deposit"),
+            "department_type": DepartmentType.objects.get(name="School"),
             "deposit_interest": DepositInterestYear.objects.create(
                 member=plan_member,
                 payment_type=PaymentType.objects.get(name="Special Deposit"),
@@ -247,16 +251,16 @@ class WorkspacePermissionTests(TestCase):
                 )
         response = self.client.post(reverse("member_create"), self.member_payload())
         new_member = Member.objects.get(member_no="M-NEW")
-        self.assertEqual(new_member.status, "pending")
+        self.assertEqual(new_member.status, "active")
         self.assertRedirects(
             response,
-            reverse("member_status_detail", args=[new_member.status_requests.get().pk]),
+            reverse("member_detail", args=[new_member.pk]),
         )
 
     def test_edcs_cannot_edit_delete_or_open_any_master_module(self):
         self.grant("view_member", "add_member")
         for model, _, _, prefix, _ in MODULES:
-            if prefix == "member_status":
+            if prefix in ("member_status", "board_approval"):
                 continue  # Request/review permission boundaries are covered in test_membership_status.
             operations = (
                 ("edit", "delete")
@@ -313,7 +317,7 @@ class WorkspacePermissionTests(TestCase):
         self.user.is_staff = True
         self.user.save()
         for model, _, _, prefix, _ in MODULES:
-            if prefix == "member_status":
+            if prefix in ("member_status", "board_approval"):
                 continue  # Request/review permission boundaries are covered in test_membership_status.
             for operation in ("list", "create", "edit", "delete"):
                 args = (
@@ -330,7 +334,7 @@ class WorkspacePermissionTests(TestCase):
 
     def test_each_action_is_checked_independently_for_every_module(self):
         for model, _, _, prefix, _ in MODULES:
-            if prefix == "member_status":
+            if prefix in ("member_status", "board_approval"):
                 continue  # Request/review permission boundaries are covered in test_membership_status.
             model_name = model._meta.model_name
             for permission, allowed_operation in [
@@ -360,7 +364,12 @@ class WorkspacePermissionTests(TestCase):
                                 and not (model is District and operation == "create")
                                 and not (
                                     model
-                                    in (PaymentType, ChildDepositType, FixDepositPolicy)
+                                    in (
+                                        AccountType,
+                                        PaymentType,
+                                        ChildDepositType,
+                                        FixDepositPolicy,
+                                    )
                                     and operation != "list"
                                 )
                                 else 403
@@ -374,7 +383,7 @@ class WorkspacePermissionTests(TestCase):
             )
         )
         for _, _, _, prefix, _ in MODULES:
-            if prefix == "member_status":
+            if prefix in ("member_status", "board_approval"):
                 continue  # Request/review permission boundaries are covered in test_membership_status.
             response = self.client.get(reverse(f"{prefix}_list"))
             self.assertContains(
@@ -412,10 +421,10 @@ class WorkspacePermissionTests(TestCase):
         self.grant("add_member")
         response = self.client.post(reverse("member_create"), self.member_payload())
         created = Member.objects.get(member_no="M-NEW")
-        self.assertEqual(created.status, "pending")
+        self.assertEqual(created.status, "active")
         self.assertRedirects(
             response,
-            reverse("member_status_detail", args=[created.status_requests.get().pk]),
+            reverse("member_create"),
         )
         self.assertTrue(Member.objects.filter(member_no="M-NEW").exists())
         self.assertEqual(self.client.get(reverse("member_list")).status_code, 403)
@@ -447,7 +456,7 @@ class WorkspacePermissionTests(TestCase):
             )
         )
         for _, _, _, prefix, _ in MODULES:
-            if prefix == "member_status":
+            if prefix in ("member_status", "board_approval"):
                 continue  # Request/review permission boundaries are covered in test_membership_status.
             self.assertEqual(
                 self.client.get(reverse(f"{prefix}_edit", args=[0])).status_code, 403

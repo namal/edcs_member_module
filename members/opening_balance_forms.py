@@ -7,6 +7,7 @@ from django.db.models import Q
 from .forms import StyledModelForm
 from .models import (
     DepositInterestYear,
+    DepositInterestQuarter,
     Member,
     OpeningBalance,
     OpeningBalanceAmount,
@@ -48,10 +49,14 @@ class OpeningBalanceForm(StyledModelForm):
                 member=member, posted_at__isnull=False
             ).values_list("payment_type_id", flat=True)
         )
+        for main_id, payable_id in DepositInterestQuarter.objects.filter(
+            member=member
+        ).values_list("payment_type_id", "payable_account_id"):
+            self.locked_types.update([main_id, payable_id])
         if self.instance.pk and self.locked_types:
             self.fields["balance_date"].disabled = True
             self.fields["balance_date"].help_text = (
-                "Locked by posted interest or Fix Deposit loan/withdrawal history."
+                "Locked by posted annual/quarterly interest or Fix Deposit loan/withdrawal history."
             )
         existing = (
             {item.payment_type_id: item.amount for item in self.instance.amounts.all()}
@@ -59,11 +64,19 @@ class OpeningBalanceForm(StyledModelForm):
             else {}
         )
         self.payment_types = list(
-            PaymentType.objects.filter(Q(is_active=True) | Q(pk__in=existing))
+            PaymentType.objects.filter(
+                Q(
+                    is_active=True,
+                    account_type__is_active=True,
+                    branch_id__in=[member.district_id],
+                )
+                | Q(is_active=True, account_type__is_active=True, branch__isnull=True)
+                | Q(pk__in=existing)
+            ).select_related("account_type", "branch")
         )
         for payment_type in self.payment_types:
             self.fields[f"amount_{payment_type.pk}"] = forms.DecimalField(
-                label=payment_type.name
+                label=str(payment_type)
                 + (" (inactive)" if not payment_type.is_active else ""),
                 required=False,
                 min_value=Decimal("0"),
@@ -85,7 +98,7 @@ class OpeningBalanceForm(StyledModelForm):
             if payment_type.pk in self.locked_types:
                 self.fields[f"amount_{payment_type.pk}"].disabled = True
                 self.fields[f"amount_{payment_type.pk}"].help_text = (
-                    "Locked by posted interest or Fix Deposit loan/withdrawal history."
+                    "Locked by posted annual/quarterly interest or Fix Deposit loan/withdrawal history."
                 )
 
     @property

@@ -7,8 +7,8 @@ from django.db.models import Count, Q
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .models import Member, OpeningBalance, PaymentPlan, PaymentType
-from .payment_forms import PaymentPlanForm, PaymentTypeForm
+from .models import AccountType, Member, OpeningBalance, PaymentPlan, PaymentType
+from .payment_forms import AccountTypeForm, PaymentPlanForm, PaymentTypeForm
 from .permissions import district_records, require_permission
 from .views import delete_record, master_form, paginated
 
@@ -209,14 +209,19 @@ def payment_plan_delete(request, pk):
 @login_required
 def payment_type_list(request):
     require_permission(request.user, PaymentType, "view")
-    types = PaymentType.objects.annotate(
-        plan_count=Count(
-            "plan_amounts",
-            filter=Q(
-                plan_amounts__plan__in=district_records(request.user, PaymentPlan)
-            ),
+    types = (
+        district_records(request.user, PaymentType)
+        .select_related("account_type", "branch")
+        .annotate(
+            plan_count=Count(
+                "plan_amounts",
+                filter=Q(
+                    plan_amounts__plan__in=district_records(request.user, PaymentPlan)
+                ),
+            )
         )
-    ).order_by("sort_order", "name", "pk")
+        .order_by("sort_order", "name", "pk")
+    )
     query = request.GET.get("q", "").strip()
     if query:
         types = types.filter(name__icontains=query)
@@ -225,7 +230,7 @@ def payment_type_list(request):
         "payments/type_list.html",
         {
             "section": "payment_types",
-            "title": "Payment Types",
+            "title": "Subaccounts",
             **paginated(request, types),
         },
     )
@@ -239,7 +244,7 @@ def payment_type_form(request, pk=None):
         PaymentTypeForm,
         pk,
         "payment_types",
-        "Payment type",
+        "Subaccount",
         "payment_type_list",
     )
 
@@ -249,7 +254,100 @@ def payment_type_delete(request, pk):
     require_permission(request.user, PaymentType, "delete")
     return delete_record(
         request,
-        get_object_or_404(PaymentType, pk=pk),
+        get_object_or_404(district_records(request.user, PaymentType), pk=pk),
         "payment_type_list",
         "payment_types",
+    )
+
+
+@login_required
+def account_type_list(request):
+    require_permission(request.user, AccountType, "view")
+    rows = AccountType.objects.annotate(
+        subaccount_count=Count("sub_accounts")
+    ).order_by("name", "pk")
+    query = request.GET.get("q", "").strip()
+    if query:
+        rows = rows.filter(Q(name__icontains=query) | Q(code__icontains=query))
+    return render(
+        request,
+        "payments/account_type_list.html",
+        {
+            "section": "account_types",
+            "title": "Account Types",
+            **paginated(request, rows),
+        },
+    )
+
+
+@login_required
+def account_type_form(request, pk=None):
+    return master_form(
+        request,
+        AccountType,
+        AccountTypeForm,
+        pk,
+        "account_types",
+        "Account type",
+        "account_type_list",
+    )
+
+
+@login_required
+def account_type_delete(request, pk):
+    require_permission(request.user, AccountType, "delete")
+    return delete_record(
+        request,
+        get_object_or_404(AccountType, pk=pk),
+        "account_type_list",
+        "account_types",
+    )
+
+
+@login_required
+def payment_plan_bulk_assign(request):
+    from django.core.exceptions import ValidationError
+    from django.utils import timezone
+    from .account_services import assign_template
+    from .payment_forms import BulkTemplateAssignmentForm
+
+    require_permission(request.user, PaymentPlan, "add")
+    form = BulkTemplateAssignmentForm(
+        request.POST if request.method == "POST" else None,
+        user=request.user,
+        initial={
+            "agreement_date": timezone.localdate(),
+            "template": request.GET.get("template"),
+        },
+    )
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            created, updated, skipped = assign_template(
+                actor=request.user,
+                members=data["selected_members"],
+                template=data["template"],
+                agreement_date=data["agreement_date"],
+                replace_existing=data["replace_existing"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(
+                request,
+                f"Template assigned: {created} created, {updated} updated, {skipped} existing plans skipped.",
+            )
+            return redirect(
+                "payment_plan_list"
+                if request.user.has_perm("members.view_paymentplan")
+                else "dashboard"
+            )
+    return render(
+        request,
+        "payments/bulk_assign.html",
+        {
+            "section": "payment_plans",
+            "title": "Assign contribution template to members",
+            "form": form,
+        },
     )

@@ -6,6 +6,9 @@ from django.db.models import Q
 
 from .forms import StyledModelForm
 from .models import (
+    AccountType,
+    District,
+    Member,
     PaymentPlan,
     PaymentPlanAmount,
     PaymentType,
@@ -19,6 +22,8 @@ class PaymentTypeForm(StyledModelForm):
     class Meta:
         model = PaymentType
         fields = [
+            "account_type",
+            "branch",
             "name",
             "interest_rate",
             "interest_frequency",
@@ -43,7 +48,32 @@ class PaymentTypeForm(StyledModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.is_bound and self.instance.pk:
+            self.data = self.data.copy()
+            self.data.setdefault(
+                self.add_prefix("account_type"), self.instance.account_type_id or ""
+            )
+            self.data.setdefault(
+                self.add_prefix("branch"), self.instance.branch_id or ""
+            )
+        self.fields["account_type"].required = True
+        self.fields["branch"].required = (
+            self.instance.branch_id is not None or not self.instance.pk
+        )
+        self.fields["branch"].queryset = (
+            accessible_districts(self.user)
+            if self.user is not None
+            else District.objects.all()
+        )
+        self.fields["account_type"].queryset = AccountType.objects.filter(
+            Q(is_active=True) | Q(pk=self.instance.account_type_id)
+        )
         self.fields["interest_rate"].required = False
+        if self.instance.interest_payable_sub_account_id:
+            self.fields["interest_frequency"].help_text = (
+                "Linked payable deposits always use the three-month interest rule. This setting applies to accounts without a payable link."
+            )
+
         # Django's positive-integer widget defaults to zero; custom periods start at one.
         self.fields["interest_interval_count"].widget.attrs["min"] = "1"
         # Older callers can omit the new setting; retain the bank's saved choice.
@@ -85,14 +115,26 @@ class PaymentTypeForm(StyledModelForm):
         return self.cleaned_data["interest_rate"] or Decimal("0.00")
 
     def clean_name(self):
-        name = self.cleaned_data["name"].strip()
-        if (
-            PaymentType.objects.filter(name__iexact=name)
-            .exclude(pk=self.instance.pk)
-            .exists()
-        ):
-            raise forms.ValidationError("A payment type with this name already exists.")
-        return name
+        return self.cleaned_data["name"].strip()
+
+
+class AccountTypeForm(StyledModelForm):
+    class Meta:
+        model = AccountType
+        fields = [
+            "code",
+            "name",
+            "description",
+            "kind",
+            "create_interest_payable",
+            "is_active",
+        ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.payable_for_id:
+            for name in ("kind", "create_interest_payable"):
+                self.fields[name].disabled = True
 
 
 class ContributionFields:
@@ -101,9 +143,21 @@ class ContributionFields:
     ):
         self.locked_amounts = locked or {}
         self.fixed_flags = fixed or {}
-        self.payment_types = list(
-            PaymentType.objects.filter(Q(is_active=True) | Q(pk__in=existing))
-        )
+        choices = PaymentType.objects.filter(
+            Q(is_active=True, account_type__is_active=True) | Q(pk__in=existing)
+        ).select_related("account_type", "branch")
+        if self.user is not None:
+            from .permissions import scope_queryset
+
+            choices = scope_queryset(self.user, choices)
+        self.payment_types = list(choices)
+        member = getattr(self.instance, "member", None)
+        if member is not None:
+            self.payment_types = [
+                item
+                for item in self.payment_types
+                if item.branch_id in (None, member.district_id) or item.pk in existing
+            ]
         for payment_type in self.payment_types:
             key = f"amount_{payment_type.pk}"
             locked_amount = self.locked_amounts.get(payment_type.pk)
@@ -128,7 +182,7 @@ class ContributionFields:
                     self.data = self.data.copy()
                     self.data.setdefault(self.add_prefix(key), str(initial))
             self.fields[key] = forms.DecimalField(
-                label=payment_type.name
+                label=str(payment_type)
                 + (" (inactive)" if not payment_type.is_active else ""),
                 required=False,
                 min_value=Decimal("0"),
@@ -309,6 +363,19 @@ class PaymentPlanForm(ContributionFields, StyledModelForm):
         template = data.get("apply_template")
         if (
             template
+            and template.amounts.filter(amount__gt=0, payment_type__is_active=True)
+            .exclude(
+                Q(payment_type__branch__isnull=True)
+                | Q(payment_type__branch_id=self.instance.member.district_id)
+            )
+            .exists()
+        ):
+            self.add_error(
+                "apply_template",
+                "This template includes subaccounts from another branch. Choose a template for the member's branch.",
+            )
+        if (
+            template
             and not template.amounts.filter(
                 payment_type__is_active=True, amount__gt=0
             ).exists()
@@ -359,3 +426,69 @@ class PaymentPlanForm(ContributionFields, StyledModelForm):
                 },
             )
         return plan
+
+
+class BulkTemplateAssignmentForm(forms.Form):
+    template = forms.ModelChoiceField(
+        queryset=PaymentPlanTemplate.objects.filter(is_active=True)
+    )
+    agreement_date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
+    department = forms.ModelChoiceField(
+        queryset=Member.objects.none(), required=False, empty_label="All departments"
+    )
+    all_members = forms.BooleanField(
+        required=False,
+        label="Select all members in the chosen department (or all departments)",
+    )
+    members = forms.ModelMultipleChoiceField(
+        queryset=Member.objects.none(),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+    )
+    replace_existing = forms.BooleanField(
+        required=False,
+        label="Replace existing variable amounts",
+        help_text="Existing plans are skipped unless checked. Saved fixed amounts remain locked.",
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        from .models import School
+        from .permissions import district_records
+
+        super().__init__(*args, **kwargs)
+        self.fields["department"].queryset = district_records(user, School)
+        self.fields["members"].queryset = district_records(user, Member).order_by(
+            "member_no", "pk"
+        )
+        self.fields["replace_existing"].disabled = not user.has_perm(
+            "members.change_paymentplan"
+        )
+        for name, field in self.fields.items():
+            if name != "members":
+                field.widget.attrs["class"] = (
+                    "field-check"
+                    if isinstance(field.widget, forms.CheckboxInput)
+                    else "field-input"
+                )
+
+    def clean(self):
+        data = super().clean()
+        queryset = self.fields["members"].queryset
+        department = data.get("department")
+        if department:
+            queryset = queryset.filter(school=department)
+        if not data.get("all_members"):
+            selected = data.get("members")
+            if selected is None or not selected.exists():
+                raise forms.ValidationError(
+                    "Select members or choose Select all members."
+                )
+            if department and selected.exclude(school=department).exists():
+                raise forms.ValidationError(
+                    "Selected members must belong to the chosen department."
+                )
+            queryset = queryset.filter(pk__in=selected.values("pk"))
+        if not queryset.exists():
+            raise forms.ValidationError("No accessible members match this selection.")
+        data["selected_members"] = queryset
+        return data

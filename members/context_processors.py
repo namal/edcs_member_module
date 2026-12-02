@@ -14,6 +14,7 @@ def workspace_access(request):
             "member_transfers",
             "member_ledgers",
             "membership_status",
+            "board_approvals",
             "payment_plans",
             "opening_balances",
             "payment_transactions",
@@ -30,7 +31,12 @@ def workspace_access(request):
             module
             for module in modules
             if module["section"]
-            in ("member_transfers", "member_ledgers", "membership_status")
+            in (
+                "member_transfers",
+                "member_ledgers",
+                "membership_status",
+                "board_approvals",
+            )
         ],
         "has_district_access": accessible_districts(request.user).exists(),
         "has_ledger_access": assigned_lagers(request.user)

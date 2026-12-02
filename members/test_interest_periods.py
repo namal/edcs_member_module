@@ -5,7 +5,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import PaymentType
+from .models import District, PaymentType
 from .payment_forms import PaymentTypeForm
 
 
@@ -21,6 +21,10 @@ class InterestPeriodTests(TestCase):
 
     def payload(self, **changes):
         return {
+            "account_type": PaymentType.objects.get(
+                name="Special Deposit"
+            ).account_type_id,
+            "branch": District.objects.get(code="COL").pk,
             "name": "Custom period deposit",
             "interest_rate": "7.25",
             "interest_frequency": "custom",
@@ -171,7 +175,14 @@ class InterestPeriodTests(TestCase):
         )
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.save().interest_frequency, "daily")
-        form = PaymentTypeForm({"name": "Missing frequency", "sort_order": "0"})
+        form = PaymentTypeForm(
+            {
+                "account_type": payment_type.account_type_id,
+                "branch": District.objects.get(code="COL").pk,
+                "name": "Missing frequency",
+                "sort_order": "0",
+            }
+        )
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.save().interest_frequency, "quarterly")
 
@@ -238,9 +249,11 @@ class InterestPeriodTests(TestCase):
             {"interest_frequency": "quarterly", "interest_interval_count": 3},
         )
         for values in cases:
-            with self.subTest(values=values), self.assertRaises(
-                IntegrityError
-            ), transaction.atomic():
+            with (
+                self.subTest(values=values),
+                self.assertRaises(IntegrityError),
+                transaction.atomic(),
+            ):
                 PaymentType.objects.create(name="Invalid database period", **values)
 
     def test_non_administrator_cannot_change_period_settings(self):

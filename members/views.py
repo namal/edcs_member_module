@@ -17,8 +17,9 @@ from django.utils import timezone
 from django.urls import reverse
 
 from .forms import (
+    DepartmentTypeForm,
     DistrictForm,
-    GenderForm,
+    TitleForm,
     LagerForm,
     MemberForm,
     MigrationMemberForm,
@@ -29,8 +30,9 @@ from .forms import (
     selected_id,
 )
 from .models import (
+    DepartmentType,
     District,
-    Gender,
+    Title,
     Lager,
     Member,
     MemberAuditEvent,
@@ -235,7 +237,7 @@ def filtered_members(request):
             queryset = queryset.filter(**{field: value})
     if request.GET.get("status") in Member.Status.values:
         queryset = queryset.filter(status=request.GET["status"])
-    if Gender.objects.filter(code=request.GET.get("gender", "")).exists():
+    if request.GET.get("gender") in Member.Gender.values:
         queryset = queryset.filter(gender=request.GET["gender"])
     for key, lookup in [("from", "admit_date__gte"), ("to", "admit_date__lte")]:
         try:
@@ -370,7 +372,7 @@ def member_list(request):
             )
         ],
         "statuses": Member.Status.choices,
-        "genders": Gender.objects.values_list("code", "name"),
+        "genders": Member.Gender.choices,
     }
     context.update(paginated(request, queryset))
     return render(request, "members/member_list.html", context)
@@ -423,20 +425,21 @@ def member_form(request, pk=None, migration_pk=None):
             )
             return redirect("member_migration_edit", migration_pk=migration_record.pk)
         if pk is None:
-            from .status_services import submit_status_request
-
             try:
                 with transaction.atomic():
                     member = form.save()
-                    activation = submit_status_request(
-                        request.user,
-                        member.pk,
-                        "activate",
-                        "new_registration",
-                        "Initial activation requested following new member registration.",
-                        timezone.localdate(),
-                        registration=True,
-                    )
+                    from .models import MemberActivePeriod
+                    from .status_models import status_write
+
+                    token = status_write.set(True)
+                    try:
+                        MemberActivePeriod.objects.create(
+                            member=member,
+                            ledger=member.ledgers.get(status="active"),
+                            started_at=timezone.now(),
+                        )
+                    finally:
+                        status_write.reset(token)
                     if migration_record:
                         migration_record.member = member
                         migration_record.completed_at = timezone.now()
@@ -451,9 +454,13 @@ def member_form(request, pk=None, migration_pk=None):
             else:
                 messages.success(
                     request,
-                    f"{member.member_no} registered awaiting activation. {activation.reference} requires the configured workflow approvals.",
+                    f"{member.member_no} registered successfully and is active.",
                 )
-                return redirect("member_status_detail", pk=activation.pk)
+                return (
+                    redirect("member_detail", pk=member.pk)
+                    if request.user.has_perm("members.view_member")
+                    else redirect("member_create")
+                )
         else:
             queued = form_checkpoint(request, form)
             if queued is not None:
@@ -616,6 +623,7 @@ def member_export(request):
             "Retirement Age",
             "Expected Retirement Date",
             "Recorded Retirement Date",
+            "Board Admission Date",
         ]
     )
     for member in filtered_members(request).iterator():
@@ -651,6 +659,11 @@ def member_export(request):
                 else ""
             ),
             member.pension_date.isoformat() if member.pension_date else "",
+            (
+                member.member_admitted_date.isoformat()
+                if member.member_admitted_date
+                else ""
+            ),
         ]
         writer.writerow(
             [
@@ -932,6 +945,12 @@ def location_options(request):
 
 
 EXTRA_MASTERS = {
+    "department-types": (
+        DepartmentType,
+        DepartmentTypeForm,
+        "Department type",
+        "department_type",
+    ),
     "lagers": (Lager, LagerForm, "Lager", "lager"),
     "subdivisions": (Subdivision, SubdivisionForm, "Subdivision", "subdivision"),
     "schools": (School, SchoolForm, "Department", "school"),
@@ -939,31 +958,29 @@ EXTRA_MASTERS = {
 
 
 @login_required
-def gender_list(request):
-    require_permission(request.user, Gender, "view")
-    rows = Gender.objects.all()
+def title_list(request):
+    require_permission(request.user, Title, "view")
+    rows = Title.objects.all()
     query = request.GET.get("q", "").strip()
     if query:
         rows = rows.filter(Q(name__icontains=query) | Q(code__icontains=query))
     return render(
         request,
-        "members/gender_list.html",
-        {"title": "Genders", "section": "genders", **paginated(request, rows)},
+        "members/title_list.html",
+        {"title": "Titles", "section": "titles", **paginated(request, rows)},
     )
 
 
 @login_required
-def gender_form(request, pk=None):
-    return master_form(
-        request, Gender, GenderForm, pk, "genders", "Gender", "gender_list"
-    )
+def title_form(request, pk=None):
+    return master_form(request, Title, TitleForm, pk, "titles", "Title", "title_list")
 
 
 @login_required
-def gender_delete(request, pk):
-    require_permission(request.user, Gender, "delete")
+def title_delete(request, pk):
+    require_permission(request.user, Title, "delete")
     return delete_record(
-        request, get_object_or_404(Gender, pk=pk), "gender_list", "genders"
+        request, get_object_or_404(Title, pk=pk), "title_list", "titles"
     )
 
 
@@ -1015,6 +1032,15 @@ def member_audit(request):
 def extra_master_list(request, kind):
     model, _, singular, prefix = EXTRA_MASTERS[kind]
     require_permission(request.user, model, "view")
+    if model is DepartmentType:
+        rows = model.objects.all()
+        if query := request.GET.get("q", "").strip():
+            rows = rows.filter(name__icontains=query)
+        return render(
+            request,
+            "members/department_type_list.html",
+            {"title": "Department Types", "section": kind, **paginated(request, rows)},
+        )
     if model in (Subdivision, Lager):
         queryset = district_records(request.user, model).select_related(
             "zonal_office__district"
@@ -1079,4 +1105,80 @@ def extra_master_delete(request, kind, pk):
         get_object_or_404(district_records(request.user, model), pk=pk),
         f"{prefix}_list",
         kind,
+    )
+
+
+@login_required
+def department_member_report(request):
+    require_permission(request.user, Member, "view")
+    members = filtered_members(request)
+    groups = (
+        members.order_by()
+        .values(
+            "school_id",
+            "school__code",
+            "school__name",
+            "district__name",
+            "office_location__name",
+        )
+        .annotate(
+            total=Count("pk"),
+            active=Count("pk", filter=Q(status=Member.Status.ACTIVE)),
+            retired=Count("pk", filter=Q(status=Member.Status.RETIRED)),
+        )
+        .order_by("district__name", "office_location__name", "school__name")
+    )
+    if request.GET.get("export") == "csv":
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = (
+            'attachment; filename="members-by-department.csv"'
+        )
+        writer = csv.writer(response)
+        writer.writerow(
+            [
+                "Branch",
+                "Zonal office",
+                "Department code",
+                "Department",
+                "Member number",
+                "Full name",
+                "Computer name",
+                "Status",
+            ]
+        )
+        for member in members.order_by("school__name", "member_no").iterator():
+            row = [
+                member.district.name,
+                member.office_location.name,
+                member.school.code if member.school_id else "",
+                member.school.name if member.school_id else "Unassigned",
+                member.member_no,
+                member.full_name,
+                member.compare_name,
+                member.get_status_display(),
+            ]
+            writer.writerow(
+                [
+                    (
+                        "'" + value
+                        if isinstance(value, str)
+                        and value.lstrip().startswith(("=", "+", "-", "@"))
+                        else value
+                    )
+                    for value in row
+                ]
+            )
+        return response
+    return render(
+        request,
+        "members/department_report.html",
+        {
+            "section": "members",
+            "title": "Members by department",
+            "groups": groups,
+            "departments": district_records(request.user, School),
+            "statuses": Member.Status.choices,
+            "member_count": members.count(),
+            **paginated(request, members.order_by("school__name", "member_no")),
+        },
     )

@@ -12,7 +12,7 @@
         {% endif %}
         <span class="text-brand-600">.</span>
       </h1>
-      <p class="muted mt-2">Select a registered member to record opening balances for each payment type.</p>
+      <p class="muted mt-2">Select a registered member to record opening balances for each subaccount.</p>
       {% if selecting %}
         <p class="field-help mt-2">
           Members with saved balances stay available. Select one to view or update their existing amounts.
@@ -21,7 +21,7 @@
     </div>
     <div class="flex flex-wrap gap-2">
       {% if perms.members.view_paymenttype %}
-        <a class="btn btn-secondary" href="{% url 'payment_type_list' %}">Payment types</a>
+        <a class="btn btn-secondary" href="{% url 'payment_type_list' %}">Subaccounts</a>
       {% endif %}
       {% if not selecting and perms.members.add_openingbalance %}
         <a class="btn btn-primary" href="{% url 'opening_balance_create' %}">Set opening balances</a>
@@ -179,7 +179,7 @@
           <thead>
             <tr>
               <th>Financial year ended</th>
-              <th>Payment type</th>
+              <th>Subaccount</th>
               <th>Annual interest (LKR)</th>
               <th>Next year's opening balance (LKR)</th>
               <th>Calculation</th>

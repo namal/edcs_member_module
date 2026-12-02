@@ -9,9 +9,11 @@ from .models import (
     ChildDepositInterestYear,
     ChildDepositTransaction,
     ChildDepositType,
+    DepartmentType,
     District,
-    Gender,
+    Title,
     DepositInterestYear,
+    DepositInterestQuarter,
     FixDepositAccount,
     FixDepositLoan,
     FixDepositPolicy,
@@ -26,12 +28,14 @@ from .models import (
     PaymentTransaction,
     PaymentReceipt,
     PaymentType,
+    AccountType,
     School,
     Subdivision,
     MemberLedger,
     MemberTransfer,
     AuditLog,
     MemberStatusRequest,
+    BoardApproval,
 )
 
 MODULES = (
@@ -56,9 +60,16 @@ MODULES = (
     (District, "Branches", "districts", "district", "pin"),
     (OfficeLocation, "Zonal offices", "offices", "office", "building"),
     (Subdivision, "Subdivisions", "subdivisions", "subdivision", "building"),
+    (
+        DepartmentType,
+        "Department Types",
+        "department-types",
+        "department_type",
+        "building",
+    ),
     (School, "Departments", "schools", "school", "building"),
     (Lager, "Lagers", "lagers", "lager", "building"),
-    (Gender, "Genders", "genders", "gender", "users"),
+    (Title, "Titles", "titles", "title", "users"),
     (PaymentPlan, "Payment Plan", "payment_plans", "payment_plan", "wallet"),
     (
         PaymentPlanTemplate,
@@ -88,7 +99,8 @@ MODULES = (
         "opening_balance",
         "wallet",
     ),
-    (PaymentType, "Payment Types", "payment_types", "payment_type", "wallet"),
+    (AccountType, "Account Types", "account_types", "account_type", "wallet"),
+    (PaymentType, "Subaccounts", "payment_types", "payment_type", "wallet"),
     (
         FixDepositAccount,
         "Fix Deposit Loans & Withdrawals",
@@ -106,6 +118,9 @@ MODULES = (
 )
 MODULES += ((AuditLog, "Audit Logs", "audit_logs", "audit_log", "lock"),)
 MODULES += (
+    (BoardApproval, "Board Approvals", "board_approvals", "board_approval", "check"),
+)
+MODULES += (
     (
         MemberStatusRequest,
         "Membership Status",
@@ -116,6 +131,7 @@ MODULES += (
 )
 ACTIONS = ("view", "add", "change", "delete")
 MODULE_ACTIONS = {
+    BoardApproval: ("view", "add"),
     MemberStatusRequest: ("view", "add", "change"),
     AuditLog: ("view",),
     PaymentTransaction: ("view", "add", "change"),
@@ -124,6 +140,7 @@ MODULE_ACTIONS = {
 }
 
 DISTRICT_LOOKUPS = {
+    PaymentType: "branch_id",
     Child: "member__district_id",
     ChildDeposit: "child__member__district_id",
     ChildDepositInterestYear: "deposit__child__member__district_id",
@@ -143,10 +160,13 @@ DISTRICT_LOOKUPS = {
     PaymentReceipt: "member__district_id",
     OpeningBalance: "member__district_id",
     DepositInterestYear: "member__district_id",
+    DepositInterestQuarter: "member__district_id",
 }
 
 # Every member-linked model uses the same current ledger ownership boundary.
 MEMBER_LOOKUPS = {
+    "depositinterestquarter": "member_id",
+    "boardapprovalmember": "member_id",
     "memberstatusrequest": "member_id",
     "memberstatusdocument": "request__member_id",
     "memberstatusevent": "member_id",
@@ -255,6 +275,15 @@ def district_only_queryset(user, queryset):
     """Location metadata for explicitly authorized receiving-office selections."""
     if user and user.is_authenticated and user.is_active and user.is_superuser:
         return queryset
+    if queryset.model is PaymentType:
+        return (
+            queryset.filter(
+                Q(branch_id__in=accessible_districts(user).values("pk"))
+                | Q(branch__isnull=True)
+            )
+            if accessible_districts(user).exists()
+            else queryset.none()
+        )
     lookup = DISTRICT_LOOKUPS.get(queryset.model)
     queryset = (
         queryset.filter(**{f"{lookup}__in": accessible_districts(user).values("pk")})
@@ -352,7 +381,7 @@ def has_module_permission(user, model, action):
     if model is District and action == "add" and not user.is_superuser:
         return False
     if (
-        model in (PaymentType, ChildDepositType, FixDepositPolicy)
+        model in (AccountType, PaymentType, ChildDepositType, FixDepositPolicy)
         and action != "view"
         and not user.is_superuser
     ):
@@ -361,6 +390,8 @@ def has_module_permission(user, model, action):
 
 
 def permission_name(model, action):
+    if model is BoardApproval and action == "add":
+        return "members.record_board_approval"
     return f"{model._meta.app_label}.{action}_{model._meta.model_name}"
 
 

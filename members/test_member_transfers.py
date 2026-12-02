@@ -161,6 +161,46 @@ class MemberTransferTests(TestCase):
         client.force_login(user)
         return user, client
 
+    def test_late_quarterly_interest_retains_the_main_payable_link_after_transfer(self):
+        from .deposit_interest import save_interest_year, post_interest_quarter
+
+        parent = m.AccountType.objects.create(
+            name="Transfer deposit product", create_interest_payable=True
+        )
+        account = m.PaymentType.objects.create(
+            account_type=parent,
+            branch=self.member.district,
+            name="Transfer main deposit",
+            interest_rate="12",
+        )
+        m.OpeningBalanceAmount.objects.create(
+            opening_balance=m.OpeningBalance.objects.get(member=self.member),
+            payment_type=account,
+            amount="1000",
+        )
+        year = save_interest_year(
+            self.member, account, date(2025, 1, 1), today=date(2025, 4, 1)
+        )
+        self.transfer()
+        self.member.refresh_from_db()
+        posted = post_interest_quarter(year.pk, 1, actor=self.actor, today=self.today)
+        self.assertEqual(posted.interest, Decimal("30"))
+        self.assertEqual(posted.payable_account.payable_for_id, account.pk)
+        self.assertEqual(
+            posted.ledger_transaction.payment_type_id,
+            account.interest_payable_sub_account_id,
+        )
+        ledger_record = m.LedgerRecord.objects.get(
+            source_model="members.paymenttransaction",
+            source_id=posted.ledger_transaction_id,
+        )
+        self.assertEqual(
+            ledger_record.original_ledger, self.member.ledgers.get(status="active")
+        )
+        self.assertTrue(
+            m.PaymentTransaction.objects.filter(pk=self.old_entry.pk).exists()
+        )
+
     def test_transfer_keeps_registration_and_financial_ids_and_creates_linked_receiving_ledger(
         self,
     ):

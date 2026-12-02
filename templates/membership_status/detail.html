@@ -9,14 +9,7 @@
       <p class="muted mt-2">{{ record.snapshot.member_no }} · {{ record.snapshot.member_name }}</p>
     </div>
     <div class="flex flex-wrap gap-3">
-      <span class="badge bg-brand-50 text-brand-700">{{ record.get_state_display }}</span><a class="btn btn-primary"
-   href="{% url 'approval_request_detail' record.approval_id %}">
-        {% if rights.approve %}
-          Review approval
-        {% else %}
-          Approval progress
-        {% endif %}
-      </a>
+      <span class="badge bg-brand-50 text-brand-700">{{ record.get_state_display }}</span>
     </div>
   </div>
   <section class="card mb-6">
@@ -88,14 +81,14 @@
         </dd>
       </div>
       <div>
-        <dt class="detail-label">Final approval</dt>
+        <dt class="detail-label">Recorded by</dt>
         <dd class="detail-value">
-          {% if record.approved_by %}
-            {{ record.approved_by.get_full_name|default:record.approved_by.username }}
+          {% if record.requested_by %}
+            {{ record.requested_by.get_full_name|default:record.requested_by.username }}
           {% else %}
-            Awaiting approval
+            Not recorded
           {% endif %}
-          <p class="field-help">{{ record.approved_at|date:'d M Y H:i:s' }}</p>
+          <p class="field-help">{{ record.requested_at|date:'d M Y H:i:s' }}</p>
         </dd>
       </div>
       <div>
@@ -169,7 +162,7 @@
       <h2 class="section-title">Active membership periods · same ledger retained</h2>
     </div>
     <p class="field-help px-6 pt-5">
-      An approved reactivation starts a new period at the actual application time. Earlier periods and all balances remain available.
+      A recorded reactivation starts a new period at the actual application time. Earlier periods and all balances remain available.
     </p>
     <div class="overflow-x-auto">
       <table class="data-table">
@@ -200,7 +193,7 @@
             </tr>
           {% empty %}
             <tr>
-              <td colspan="4">No approved active period recorded yet.</td>
+              <td colspan="4">No active period recorded yet.</td>
             </tr>
           {% endfor %}
         </tbody>

@@ -6,7 +6,10 @@
     </td>
     <td class="whitespace-nowrap text-slate-500">{{ member.district.name }}</td>
     <td class="text-slate-500">{{ member.office_location.name }}</td>
-    <td class="whitespace-nowrap text-xs text-slate-600">{{ member.admit_date|date:'d M Y' }}</td>
+    <td class="whitespace-nowrap text-xs text-slate-600">
+      {{ member.admit_date|date:'d M Y' }}
+      <span class="mt-1 block">Board: {{ member.member_admitted_date|date:'d M Y'|default:'Not recorded' }}</span>
+    </td>
     <td>
       <span class="badge {% if member.status == 'active' %}badge-active{% else %}badge-inactive{% endif %}"><span class="status-dot"></span>{{ member.get_status_display }}</span>
     </td>

@@ -16,6 +16,7 @@
           <th>Quarter</th>
           <th>Month-end closing balances (LKR)</th>
           <th>Minimum balance (LKR)</th>
+          <th>Eligible months</th>
           <th>Annual rate</th>
           <th>Quarterly interest (LKR)</th>
         </tr>
@@ -25,6 +26,12 @@
           <tr>
             <td class="font-semibold">
               Q{{ quarter.number }}
+              {% if quarter.posted %}
+                <p class="field-help">
+                  Posted {{ quarter.posted_at }}
+                  {% if quarter.ledger_transaction_id %}· Entry #{{ quarter.ledger_transaction_id }}{% endif %}
+                </p>
+              {% endif %}
               {% if quarter.excluded %}<p class="field-help">Excluded: {{ quarter.exclusion_reason }}</p>{% endif %}
             </td>
             <td>
@@ -47,6 +54,13 @@
               {% endif %}
             </td>
             <td>
+              {% if quarter.eligible_months != None %}
+                {{ quarter.eligible_months }} / 12
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td>
               {% if child_account %}
                 {% if quarter.annual_rate != None %}
                   {{ quarter.annual_rate|floatformat:4 }}%
@@ -63,7 +77,11 @@
                   {% endfor %}
                 {% endif %}
               {% else %}
-                {{ record.annual_rate|floatformat:2 }}%
+                {% if quarter.annual_rate != None %}
+                  {{ quarter.annual_rate|floatformat:2 }}%
+                {% else %}
+                  {{ record.annual_rate|floatformat:2 }}%
+                {% endif %}
               {% endif %}
             </td>
             <td class="font-semibold">
@@ -80,7 +98,7 @@
       </tbody>
       <tfoot>
         <tr>
-          <th colspan="4">Total interest from eligible completed quarters</th>
+          <th colspan="5">Total interest from eligible completed quarters</th>
           <td class="font-semibold text-brand-700">{{ record.annual_interest|floatformat:'2g' }}</td>
         </tr>
       </tfoot>

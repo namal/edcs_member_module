@@ -17,7 +17,7 @@ from .child_forms import ChildDepositTypeForm
 from .fix_deposit_forms import FixPolicyForm
 from .forms import (
     DistrictForm,
-    GenderForm,
+    TitleForm,
     LagerForm,
     OfficeLocationForm,
     SchoolForm,
@@ -30,7 +30,7 @@ from .models import (
     ChildDepositType,
     District,
     FixDepositPolicy,
-    Gender,
+    Title,
     Lager,
     Member,
     MemberMigrationRecord,
@@ -99,7 +99,7 @@ TARGETS = {
         ),
         ImportTarget("schools", "Departments", School, SchoolForm, "code"),
         ImportTarget("lagers", "Lagers / Ledgers", Lager, LagerForm, "code"),
-        ImportTarget("genders", "Genders", Gender, GenderForm, "code"),
+        ImportTarget("titles", "Titles", Title, TitleForm, "code"),
         ImportTarget(
             "payment_types", "Payment types", PaymentType, PaymentTypeForm, "name"
         ),

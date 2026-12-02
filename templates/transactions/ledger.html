@@ -24,7 +24,7 @@
     </div>
   </div>
   <section class="form-section">
-    <h2 class="section-title mb-5">Member and payment type</h2>
+    <h2 class="section-title mb-5">Member and subaccount</h2>
     <form method="get"
           data-account-filter-form
           data-balances-url="{% url 'payment_transaction_balances' %}">
@@ -122,6 +122,7 @@
                 <td>{{ entry.reference|default:'—' }}</td>
                 <td>
                   {{ entry.description|default:'—'|linebreaksbr }}
+                  {% if entry.source %}<p class="field-help">{{ entry.get_source_display }}</p>{% endif %}
                   {% if entry.reverses_id %}<p class="field-help">Corrects entry #{{ entry.reverses_id }}</p>{% endif %}
                 </td>
                 <td>{{ entry.debit|floatformat:'2g' }}</td>
@@ -173,6 +174,6 @@
       Final balance = starting balance + credits − debits. The starting balance includes the saved opening amount and earlier transactions brought forward. For types with an opening balance, history begins on its opening date to avoid counting earlier amounts twice. Interest is not automatically posted.
     </p>
   {% else %}
-    <p class="card p-6 text-sm text-slate-600">Choose a member and payment type above, then select Show debit / credit.</p>
+    <p class="card p-6 text-sm text-slate-600">Choose a member and subaccount above, then select Show debit / credit.</p>
   {% endif %}
 {% endblock %}

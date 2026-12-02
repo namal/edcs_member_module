@@ -450,19 +450,34 @@ class LedgerAccessTests(TestCase):
             hierarchy=hierarchy, position=1, name="Review"
         )
         level.approvers.add(self.other["user"])
-        response = self.client.post(
-            reverse("payment_transaction_edit", args=[self.own["entry"].pk]),
-            {
-                "member": self.own["member"].pk,
-                "payment_type": self.payment_type.pk,
-                "transaction_date": "2025-02-01",
-                "credit": "300",
-                "debit": "0",
-                "reference": "ACL-EDIT-PENDING",
-            },
+        from .approval_services import save_request
+
+        record = m.ApprovalRequest(
+            hierarchy=hierarchy,
+            hierarchy_name=hierarchy.name,
+            hierarchy_version=1,
+            module="paymenttransaction",
+            action="change",
+            description="Historical ledger edit",
+            requested_by=self.user,
+            requester_name=self.user.username,
+            target_model="members.paymenttransaction",
+            target_id=self.own["entry"].pk,
+            steps=[
+                {
+                    "position": 1,
+                    "name": "Legacy review",
+                    "approvers": [{"id": self.other["user"].pk}],
+                    "access_lager_id": self.own["lager"].pk,
+                    "access_member_id": self.own["member"].pk,
+                }
+            ],
+            view_name="payment_transaction_edit",
+            view_kwargs={"pk": self.own["entry"].pk},
+            deduplication_key="legacy-access-fixture",
         )
-        self.assertEqual(response.status_code, 302)
-        return m.ApprovalRequest.objects.get()
+        save_request(record)
+        return record
 
     def test_cross_ledger_approver_cannot_view_or_process_request_but_admin_can(self):
         record = self.pending_edit()
@@ -481,20 +496,26 @@ class LedgerAccessTests(TestCase):
             ).status_code,
             200,
         )
-        result = decide(
-            self.admin, record.pk, "override_approve", "Administrator ledger review"
-        )
-        self.assertEqual(result.status, "approved", result.outcome)
+        with self.assertRaises(PermissionDenied):
+            decide(
+                self.admin,
+                record.pk,
+                "override_approve",
+                "Historical requests are read-only",
+            )
 
     def test_pending_request_cannot_post_after_ledger_is_reassigned(self):
         record = self.pending_edit()
         m.Lager.objects.filter(pk=self.own["lager"].pk).update(
             maintenance_officer=self.other["user"]
         )
-        result = decide(
-            self.admin, record.pk, "override_approve", "Access recheck during approval"
-        )
-        self.assertEqual(result.status, "failed")
+        with self.assertRaises(PermissionDenied):
+            decide(
+                self.admin,
+                record.pk,
+                "override_approve",
+                "Historical requests are read-only",
+            )
         self.own["entry"].refresh_from_db()
         self.assertEqual(self.own["entry"].credit, Decimal("200"))
         self.assert_denied(
@@ -614,12 +635,13 @@ class LedgerAccessTests(TestCase):
         self.assert_denied(
             self.client.get(reverse("approval_request_detail", args=[record.pk]))
         )
-        self.assertEqual(
+        with self.assertRaises(PermissionDenied):
             decide(
-                self.admin, record.pk, "override_approve", "Rechecking moved member"
-            ).status,
-            "failed",
-        )
+                self.admin,
+                record.pk,
+                "override_approve",
+                "Historical requests are read-only",
+            )
 
     def test_transfer_retains_frozen_history_under_the_departing_lager(self):
         from .transfer_services import transfer_member

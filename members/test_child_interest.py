@@ -77,6 +77,41 @@ class ChildInterestTests(TestCase):
             saved.pk, actor=self.admin, today=date(2027, 1, 1)
         )
 
+    def test_all_six_eligible_month_scenarios_for_child_deposits(self):
+        from .test_quarterly_payable_interest import SCENARIOS
+
+        self.deposit_type.rate_below_threshold = Decimal("12")
+        self.deposit_type.rate_from_threshold = Decimal("12")
+        self.deposit_type.save()
+        for name, balances, count, minimum, amount in SCENARIOS:
+            with self.subTest(scenario=name):
+                deposit = ChildDeposit.objects.create(
+                    child=self.child,
+                    deposit_type=self.deposit_type,
+                    opened_on=date(2026, 1, 1),
+                    opening_amount=balances[0],
+                )
+                previous = balances[0]
+                for month, balance in enumerate(balances[1:], 2):
+                    delta = balance - previous
+                    if delta:
+                        self.entry(
+                            date(2026, month, 1),
+                            credit=max(delta, 0),
+                            debit=max(-delta, 0),
+                            deposit=deposit,
+                        )
+                    previous = balance
+                quarter = self.report(deposit=deposit).quarters[0]
+                self.assertEqual(
+                    (
+                        quarter["eligible_months"],
+                        Decimal(quarter["minimum"]),
+                        Decimal(quarter["interest"]),
+                    ),
+                    (count, Decimal(minimum), Decimal(amount)),
+                )
+
     def test_same_quarterly_example_30_plus_26_equals_56_for_child(self):
         self.example()
         record = self.report()
@@ -213,14 +248,14 @@ class ChildInterestTests(TestCase):
         self.assertFalse(record.quarters[1]["excluded"])
         self.assertEqual(record.quarters[1]["interest"], "20.00")
 
-    def test_mid_quarter_opening_and_negative_balances_earn_zero(self):
+    def test_mid_quarter_opening_is_prorated_and_negative_balance_earns_zero(self):
         later = ChildDeposit.objects.create(
             child=self.child,
             deposit_type=self.deposit_type,
             opened_on=date(2026, 2, 15),
             opening_amount="1000",
         )
-        self.assertEqual(self.report(deposit=later).quarters[0]["interest"], "0.00")
+        self.assertEqual(self.report(deposit=later).quarters[0]["interest"], "13.33")
         self.entry(date(2026, 2, 1), debit="2000")
         self.assertEqual(self.report().quarters[0]["minimum"], "-1000.00")
         self.assertEqual(self.report().quarters[0]["interest"], "0.00")

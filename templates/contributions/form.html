@@ -114,18 +114,8 @@
              data-allocation-review
              role="status"
              aria-live="polite">Review the allocated amounts, then preview before posting.</p>
-          {% if preview and preview.is_balanced and preview.requires_approval and not user.is_superuser %}
-            <p class="font-semibold text-brand-700">
-              This entire receipt will wait for Payment exceptions approval. No categories are credited until final approval.
-            </p>
-          {% elif preview and preview.is_balanced and preview.requires_approval %}
-            <p class="font-semibold text-brand-700">
-              System administrator: this contribution will post immediately without an approval request.
-            </p>
-          {% elif preview and preview.is_balanced %}
-            <p class="font-semibold text-brand-700">
-              All applicable amounts meet or exceed the plan. The receipt will post without additional approval.
-            </p>
+          {% if preview and preview.is_balanced %}
+            <p class="font-semibold text-brand-700">The receipt will post immediately with the entered allocations.</p>
           {% endif %}
         </div>
       </section>
@@ -183,13 +173,7 @@
                 name="intent"
                 value="post"
                 data-post-contribution
-                data-submit-label="Processing…">
-          {% if preview.requires_approval and not user.is_superuser %}
-            Submit for approval
-          {% else %}
-            Save contribution
-          {% endif %}
-        </button>
+                data-submit-label="Processing…">Save contribution</button>
       {% endif %}
     </div>
   </form>

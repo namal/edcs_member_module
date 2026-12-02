@@ -52,7 +52,7 @@
             <p class="field-help">A withdrawal request is pending review.</p>
           {% elif perms.members.add_fixdepositaccount and can_withdraw %}
             <a class="btn btn-primary mt-4"
-               href="{% url 'fix_withdrawal_create' account.pk %}">Request withdrawal</a>
+               href="{% url 'fix_withdrawal_create' account.pk %}">Release withdrawal</a>
           {% endif %}
         </div>
       </div>

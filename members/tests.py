@@ -140,10 +140,10 @@ class MemberWorkflowTests(TestCase):
         membership_approval_policy()
         response = self.client.post(reverse("member_create"), self.payload())
         member = Member.objects.get()
-        self.assertEqual(member.status, "pending")
+        self.assertEqual(member.status, "active")
         self.assertRedirects(
             response,
-            reverse("member_status_detail", args=[member.status_requests.get().pk]),
+            reverse("member_detail", args=[member.pk]),
         )
         self.assertEqual(member.member_no, "M-001")
         self.assertEqual(member.salary, Decimal("85000.50"))
@@ -1291,10 +1291,10 @@ class MemberWorkflowTests(TestCase):
         payload.pop("office_location")
         response = self.client.post(reverse("member_create"), payload)
         member = Member.objects.get()
-        self.assertEqual(member.status, "pending")
+        self.assertEqual(member.status, "active")
         self.assertRedirects(
             response,
-            reverse("member_status_detail", args=[member.status_requests.get().pk]),
+            reverse("member_detail", args=[member.pk]),
         )
         self.assertEqual(member.district_id, school.district_id)
         self.assertEqual(member.office_location_id, school.zonal_office_id)

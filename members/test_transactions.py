@@ -378,6 +378,8 @@ class TransactionTests(TestCase):
         self.assertIn("interest_frequency", form.errors)
         form = PaymentTypeForm(
             {
+                "account_type": self.payment_type.account_type_id,
+                "branch": self.member.district_id,
                 "name": "Frequency not decided",
                 "interest_rate": "2.50",
                 "sort_order": "0",
@@ -526,6 +528,8 @@ class TransactionTests(TestCase):
         response = self.client.post(
             reverse("payment_type_create"),
             {
+                "account_type": self.payment_type.account_type_id,
+                "branch": self.member.district_id,
                 "name": "Interest-bearing deposit",
                 "interest_rate": "8.75",
                 "sort_order": "9",
@@ -547,7 +551,13 @@ class TransactionTests(TestCase):
             self.assertIn("interest_rate", form.errors)
         for value in ("0", "100", ""):
             form = PaymentTypeForm(
-                {"name": "Valid rate", "sort_order": "0", "interest_rate": value}
+                {
+                    "account_type": self.payment_type.account_type_id,
+                    "branch": self.member.district_id,
+                    "name": "Valid rate",
+                    "sort_order": "0",
+                    "interest_rate": value,
+                }
             )
             self.assertTrue(form.is_valid(), form.errors)
         with self.assertRaises(IntegrityError), transaction.atomic():
@@ -688,7 +698,7 @@ class TransactionTests(TestCase):
         self.assertContains(response, "No debit / credit entries for this selection.")
         response = self.client.get(reverse("payment_transaction_list"))
         self.assertNotIn("selected_member", response.context)
-        self.assertContains(response, "Choose a member and payment type above")
+        self.assertContains(response, "Choose a member and subaccount above")
 
     def test_inactive_types_remain_in_history_and_existing_editor(self):
         entry = self.entry()

@@ -161,7 +161,7 @@ class PaymentPlanTests(TestCase):
         member = Member.objects.get(member_no="M-NEXT")
         self.assertRedirects(
             response,
-            reverse("member_status_detail", args=[member.status_requests.get().pk]),
+            reverse("member_detail", args=[member.pk]),
         )
         response = self.client.get(response.url)
         self.assertContains(response, "M-NEXT")
@@ -185,7 +185,13 @@ class PaymentPlanTests(TestCase):
         self.client.force_login(administrator)
         response = self.client.post(
             reverse("payment_type_create"),
-            {"name": "Welfare", "sort_order": 9, "is_active": "on"},
+            {
+                "account_type": PaymentType.objects.first().account_type_id,
+                "branch": self.member.district_id,
+                "name": "Welfare",
+                "sort_order": 9,
+                "is_active": "on",
+            },
         )
         self.assertRedirects(response, reverse("payment_type_list"))
         self.client.force_login(self.user)

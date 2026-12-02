@@ -7,8 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from .approval_scope import PAYMENT_EXCEPTIONS
-from .approval_services import digest, execution
+from .approval_services import digest
 from .ledger_tracking import ledger_actor
 from .models import (
     ChildDeposit,
@@ -348,7 +347,7 @@ def allocation_preview(
         ),
         "manual_allocation": amount != plan_total,
         "plan_total": plan_total,
-        "requires_approval": any(row["below"] for row in credit_rows),
+        "requires_approval": False,
         "snapshot": snapshot,
         "fingerprint": digest(snapshot),
     }
@@ -369,22 +368,15 @@ def allocation_summary(preview):
     ]
 
 
-def exception_authorized(actor=None):
-    if actor is not None and actor.is_active and actor.is_superuser:
-        return True
-    state = execution.get()
-    return bool(
-        state and state["seen"] and state["record"].module == PAYMENT_EXCEPTIONS
-    )
-
-
 def below_plan_amount(entry):
     if getattr(entry, "reverses_id", None):
         return None  # Opposite corrections restore an existing movement, rather than receive a contribution.
     if entry.credit is None or entry.credit <= 0:
         return None
     # Historical rate/interest journal postings are not member contributions.
-    if getattr(entry, "_annual_interest_posting", False):
+    if getattr(entry, "_annual_interest_posting", False) or getattr(
+        entry, "_quarter_interest_posting", False
+    ):
         return None
     configured = (
         PaymentPlan.objects.filter(
@@ -415,29 +407,6 @@ def guard_receipt_transaction(entry, *, deleting=False):
     ):
         raise ValidationError(
             "Allocated receipt entries and their audit history cannot be edited or deleted."
-        )
-    if (
-        deleting
-        or ledger_actor.get() is None
-        or exception_authorized(ledger_actor.get())
-    ):
-        return
-    if entry.pk:
-        old = PaymentTransaction.objects.get(pk=entry.pk)
-        if all(
-            getattr(old, f) == getattr(entry, f)
-            for f in (
-                "credit",
-                "debit",
-                "transaction_date",
-                "member_id",
-                "payment_type_id",
-            )
-        ):
-            return
-    if below_plan_amount(entry) is not None:
-        raise ValidationError(
-            "This below-plan payment must be approved through Payment exceptions before posting."
         )
 
 
@@ -569,11 +538,6 @@ def post_receipt(actor, values, expected_fingerprint):
         raise ValidationError(
             "The allocated total must equal the received contribution exactly."
         )
-    if preview["requires_approval"] and not exception_authorized(actor):
-        raise ValidationError(
-            "A below-plan receipt cannot be posted until final approval."
-        )
-    state = execution.get()
     receipt = PaymentReceipt(
         operation_key=values["operation_key"],
         member=member,
@@ -584,7 +548,7 @@ def post_receipt(actor, values, expected_fingerprint):
         description=values["description"],
         plan_snapshot=preview["snapshot"],
         created_by=actor,
-        approval_request=state["record"] if state and exception_authorized() else None,
+        approval_request=None,
     )
     receipt._receipt_service_write = True
     receipt.full_clean()
@@ -600,6 +564,7 @@ def post_receipt(actor, values, expected_fingerprint):
                     "child", "deposit_type"
                 ).get(pk=row["child_deposit_id"])
                 child_entry = ChildDepositTransaction(
+                    source=ChildDepositTransaction.Source.CONTRIBUTION,
                     deposit=deposit,
                     transaction_date=receipt.received_on,
                     credit=amount,
@@ -612,6 +577,7 @@ def post_receipt(actor, values, expected_fingerprint):
                 child_entry.save()
             elif amount > ZERO:
                 entry = PaymentTransaction(
+                    source=PaymentTransaction.Source.CONTRIBUTION,
                     member=member,
                     payment_type_id=row["payment_type_id"],
                     transaction_date=receipt.received_on,
