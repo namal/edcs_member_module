@@ -9,6 +9,7 @@ from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
 
+from .test_support import legacy_member
 from . import models as m, test_contributions, test_remaining_allocations
 from .child_services import deposit_balance
 from .contribution_forms import ContributionForm
@@ -186,7 +187,7 @@ class ChildContributionAllocationTests(TestCase):
         self.assertFalse(m.PaymentReceipt.objects.exists())
 
     def test_another_members_child_cannot_be_selected_or_posted_directly(self):
-        other_member = m.Member.objects.create(
+        other_member = legacy_member(
             district=self.member.district,
             office_location=self.member.office_location,
             school=self.member.school,

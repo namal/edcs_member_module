@@ -158,7 +158,7 @@ class ImmediateActivityTests(TestCase):
         )
         self.assertFalse(m.ApprovalRequest.objects.exists())
 
-    def test_retirement_and_opening_changes_apply_without_approval(self):
+    def test_retirement_applies_immediately_and_blocks_later_financial_changes(self):
         self.hierarchy(module="member")
         response = self.client.post(
             reverse("member_retire", args=[self.member.pk]),
@@ -176,8 +176,9 @@ class ImmediateActivityTests(TestCase):
                 f"amount_{self.payment_type.pk}": "1500",
             },
         )
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Only Active Members")
+        self.assertNotEqual(
             opening.amounts.get(payment_type=self.payment_type).amount, Decimal("1500")
         )
         self.assertFalse(m.ApprovalRequest.objects.exists())

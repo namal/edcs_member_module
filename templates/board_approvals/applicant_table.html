@@ -1,0 +1,52 @@
+<div class="overflow-x-auto">
+  <table class="w-full text-left text-sm">
+    <thead>
+      <tr class="border-y border-slate-100 bg-slate-50">
+        <th class="px-4 py-3">Select</th>
+        <th class="px-4 py-3">Member number</th>
+        <th class="px-4 py-3">Member name</th>
+        <th class="px-4 py-3">NIC number</th>
+        <th class="px-4 py-3">Registration date</th>
+        <th class="px-4 py-3">Department</th>
+        <th class="px-4 py-3">District / branch</th>
+        <th class="px-4 py-3">Zonal office</th>
+        <th class="px-4 py-3">Current member status</th>
+        <th class="px-4 py-3">Board Admission Date</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for member in applicants %}
+        <tr class="border-b border-slate-100">
+          <td class="px-4 py-4">
+            <input class="field-check"
+                   type="checkbox"
+                   name="members"
+                   value="{{ member.pk }}"
+                   aria-label="Select {{ member.member_no|default:member.full_name }}"
+                   {% if not can_record %}disabled{% endif %}
+                   {% if member.pk|stringformat:'s' in selected_ids %}checked{% endif %}>
+          </td>
+          <td class="px-4 py-4 font-mono">{{ member.member_no|default:'—' }}</td>
+          <td class="px-4 py-4">{{ member.full_name }}</td>
+          <td class="px-4 py-4 font-mono">{{ member.nic_no }}</td>
+          <td class="px-4 py-4">{{ member.created_at|date:'d M Y' }}</td>
+          <td class="px-4 py-4">{{ member.school.name|default:'—' }}</td>
+          <td class="px-4 py-4">{{ member.district.name|default:'—' }}</td>
+          <td class="px-4 py-4">{{ member.office_location.name|default:'—' }}</td>
+          <td class="px-4 py-4">
+            {% if not member.member_admitted_date %}
+              Applicant
+            {% else %}
+              {{ member.get_status_display }}
+            {% endif %}
+          </td>
+          <td class="px-4 py-4">{{ member.member_admitted_date|date:'d M Y'|default:'—' }}</td>
+        </tr>
+      {% empty %}
+        <tr>
+          <td class="px-4 py-8 text-slate-500" colspan="10">No applicants match these filters.</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

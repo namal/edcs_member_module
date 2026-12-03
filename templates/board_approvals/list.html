@@ -13,6 +13,38 @@
       <a class="btn btn-primary" href="{% url 'board_approval_create' %}">Record board approval</a>
     {% endif %}
   </div>
+  {% include 'board_approvals/filters.html' %}
+  {% if can_record %}
+    <form method="post">
+      {% csrf_token %}
+      {% include 'board_approvals/decision_fields.html' %}
+    {% endif %}
+    <section class="card mb-6 overflow-hidden">
+      <div class="card-heading">
+        <h2 class="section-title">Pending applicants ({{ pending_count }})</h2>
+      </div>
+      <p class="px-6 py-3 muted">
+        All applicants without a Board Admission Date, across all departments, branches and zonal offices. Filters are optional.
+      </p>
+      {% include 'board_approvals/applicant_table.html' with applicants=pending_members %}
+      <div class="px-6 py-4 flex items-center gap-3">
+        {% if pending_members.has_previous %}
+          <a class="btn btn-secondary"
+             href="?{{ pending_query }}&amp;pending_page={{ pending_members.previous_page_number }}">Previous applicants</a>
+        {% endif %}
+        <span>Page {{ pending_members.number }} / {{ pending_members.paginator.num_pages }}</span>
+        {% if pending_members.has_next %}
+          <a class="btn btn-secondary"
+             href="?{{ pending_query }}&amp;pending_page={{ pending_members.next_page_number }}">Next applicants</a>
+        {% endif %}
+      </div>
+    </section>
+    {% if can_record %}
+      <div class="mb-6 flex justify-end">
+        <button class="btn btn-primary" data-submit-label="Applying Board Approval…">Apply Board Approval</button>
+      </div>
+    </form>
+  {% endif %}
   <section class="card overflow-hidden">
     <div class="overflow-x-auto">
       <table class="w-full text-left text-sm">
@@ -20,7 +52,7 @@
           <tr class="border-b border-slate-100 bg-slate-50">
             <th class="px-6 py-4">Board date</th>
             <th class="px-6 py-4">Reference</th>
-            <th class="px-6 py-4">Members in your access</th>
+            <th class="px-6 py-4">Members approved</th>
             <th class="px-6 py-4">Recorded by</th>
           </tr>
         </thead>

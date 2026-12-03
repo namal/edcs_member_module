@@ -43,28 +43,78 @@ MAX_DOCUMENT_SIZE = 5 * 1024 * 1024
 
 
 def guard_status_change(member):
+    from .board_models import BoardApprovalMember, board_write
+
+    if member.member_admitted_date in (None, ""):
+        member.member_admitted_date = None
+    else:
+        member.member_admitted_date = member._meta.get_field(
+            "member_admitted_date"
+        ).to_python(member.member_admitted_date)
+    previous = (
+        m.Member.objects.filter(pk=member.pk).values_list("status", flat=True).first()
+        if member.pk
+        else None
+    )
+    if previous is None:
+        # Registration cannot opt out of Board Approval, including direct saves.
+        # The internal status context also supports trusted legacy data imports.
+        if not status_write.get():
+            member.status = m.Member.Status.APPLICANT
+        validate_admission_status(member)
+        return
+    validate_admission_status(member)
+    if previous == m.Member.Status.APPLICANT and member.status != previous:
+        if (
+            board_write.get()
+            and member.status == m.Member.Status.ACTIVE
+            and BoardApprovalMember.objects.filter(
+                member_id=member.pk,
+                board_approval__board_approval_date=member.member_admitted_date,
+            ).exists()
+        ):
+            return
+        raise ValidationError(
+            {"status": "Applicants must be activated through Board Approval."}
+        )
+    if member.status == m.Member.Status.APPLICANT and previous != member.status:
+        raise ValidationError(
+            {"status": "An existing membership cannot be changed back to Applicant."}
+        )
     if status_write.get():
         return
-    actor = ledger_actor.get()
-    # Retain reason and period history for status changes, without approval levels.
-    if member.pk:
-        previous = (
-            m.Member.objects.filter(pk=member.pk)
-            .values_list("status", flat=True)
-            .first()
+    # Retain reason and period history for subsequent membership changes.
+    if previous != member.status and (
+        previous == "pending" or member.status in ("active", "inactive", "pending")
+    ):
+        raise ValidationError(
+            {
+                "status": "Use Membership Status to record activation, inactivation or reactivation with a reason."
+            }
         )
-        if previous != member.status and (
-            previous == "pending"
-            or member.status
-            in (
-                "active",
-                "inactive",
-                "pending",
-            )
-        ):
+
+
+def validate_admission_status(member):
+    if (
+        member.member_admitted_date is None
+        and member.status != m.Member.Status.APPLICANT
+    ):
+        raise ValidationError(
+            {
+                "status": "A member without a Board Admission Date must remain an Applicant. Complete Board Approval before activation."
+            }
+        )
+    if member.member_admitted_date is not None:
+        if member.member_admitted_date > timezone.localdate():
             raise ValidationError(
                 {
-                    "status": "Use Membership Status to record activation, inactivation or reactivation with a reason."
+                    "member_admitted_date": "Board Admission Date cannot be in the future."
+                }
+            )
+        if member.status == m.Member.Status.APPLICANT:
+            raise ValidationError(
+                {
+                    "status": "Use Board Approval to set the admission date and activate the Applicant together."
                 }
             )
 

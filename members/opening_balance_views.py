@@ -20,7 +20,11 @@ def member_directory(request, selecting=False):
         .select_related("opening_balance")
         .prefetch_related("opening_balance__amounts")
     )
-    selection_form = OpeningBalanceMemberForm(request.GET, user=request.user)
+    selection_form = OpeningBalanceMemberForm(
+        request.GET, user=request.user, active_only=selecting
+    )
+    if selecting:
+        members = members.filter(status=Member.Status.ACTIVE)
     selected_member = selected_balance = None
     if selection_form.is_valid():
         selected_member = selection_form.cleaned_data["member"]

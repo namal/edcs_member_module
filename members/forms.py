@@ -231,14 +231,14 @@ class MemberForm(StyledModelForm):
                         kwargs["data"] = data
         super().__init__(*args, **kwargs)
         self.fields["member_admitted_date"].disabled = True
-        if self.user is not None:
-            self.fields["status"].disabled = True
-            if not self.instance.pk:
-                self.instance.status = Member.Status.ACTIVE
-                self.initial["status"] = Member.Status.ACTIVE
-            self.fields["status"].help_text = (
-                "New members are active immediately. Use Membership Status to record later changes and their reasons."
-            )
+        self.fields["status"].disabled = True
+        if not self.instance.pk:
+            self.instance.status = Member.Status.APPLICANT
+            self.initial["status"] = Member.Status.APPLICANT
+        self.fields["status"].help_text = (
+            "New members are Applicants until Board Approval activates them. "
+            "Use Membership Status for later inactivation or reactivation."
+        )
         if self.instance.pk and self.instance.gender not in Member.Gender.values:
             self.fields["gender"].choices = [
                 *Member.Gender.choices,

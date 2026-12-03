@@ -27,7 +27,7 @@
     <h2 class="section-title mb-5">Member and subaccount</h2>
     <form method="get"
           data-account-filter-form
-          data-balances-url="{% url 'payment_transaction_balances' %}">
+          data-balances-url="{% url 'payment_transaction_balances' %}?statement=1">
       {% if form.non_field_errors %}
         <div class="alert message-error" role="alert">{{ form.non_field_errors }}</div>
       {% endif %}

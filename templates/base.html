@@ -349,12 +349,12 @@
             </button>
           </div>
         {% endfor %}
-        {% if request.user.is_authenticated and not request.user.is_superuser and not has_district_access %}
+        {% if section != 'board_approvals' and request.user.is_authenticated and not request.user.is_superuser and not has_district_access %}
           <p class="alert border-accent-100 bg-accent-50 text-accent-700"
              role="status">
             No branches are assigned to your account. Ask an administrator to assign branches before working with branch records.
           </p>
-        {% elif request.user.is_authenticated and not request.user.is_superuser and uses_member_records and not has_ledger_access %}
+        {% elif section != 'board_approvals' and request.user.is_authenticated and not request.user.is_superuser and uses_member_records and not has_ledger_access %}
           <p class="alert border-accent-100 bg-accent-50 text-accent-700"
              role="status">
             Your account has no assigned ledger with a valid EPF number. Ask an Administrator to assign a ledger before accessing member and deposit records.

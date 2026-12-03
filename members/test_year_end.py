@@ -138,6 +138,25 @@ class FinancialYearEndTests(TestCase):
             status_write.reset(token)
         self.assertEqual(self.close().account_count, 4)
 
+    def test_nonactive_member_interest_credit_is_blocked_without_partial_closing(self):
+        from .status_models import status_write
+
+        self.accounts[1].interest_rate = Decimal("8")
+        self.accounts[1].save()
+        token = status_write.set(True)
+        try:
+            m.Member.objects.filter(pk=self.member.pk).update(status="inactive")
+        finally:
+            status_write.reset(token)
+        preview = closing_preview(self.start, today=self.after_end)
+        self.assertGreater(preview["total_interest"], Decimal("0"))
+        with self.assertRaisesMessage(ValidationError, "Only Active Members"):
+            self.close()
+        self.assertFalse(m.PaymentTransaction.objects.exists())
+        self.assertFalse(m.DepositInterestYear.objects.exists())
+        self.assertFalse(m.FinancialYearClosing.objects.exists())
+        self.assertEqual(self.manual_state(), self.manual_before)
+
     def test_interest_is_credited_once_and_all_balance_readers_agree_next_year(self):
         account = self.accounts[1]
         account.interest_rate = Decimal("8")

@@ -10,6 +10,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from .test_support import legacy_member
 from .access_forms import WorkspaceRoleForm, WorkspaceUserForm
 from .models import (
     District,
@@ -55,7 +56,7 @@ class TransactionTests(TestCase):
                 district=district, name=f"Ledger office {index}", code=f"LEDGER-{index}"
             )
             cls.members.append(
-                Member.objects.create(
+                legacy_member(
                     district=district,
                     office_location=office,
                     member_no=f"LEDGER-{index}",

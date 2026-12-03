@@ -59,6 +59,17 @@ def payment_transaction_balances(request):
     if not member_id.isdigit():
         return JsonResponse({"error": "Select a valid member."}, status=400)
     member = get_object_or_404(district_records(request.user, Member), pk=member_id)
+    from .financial_eligibility import require_active_member
+
+    if request.GET.get("statement") == "1":
+        # Historical statement selectors also use this balance endpoint. Viewing
+        # old balances does not authorise a new posting for a nonactive member.
+        require_permission(request.user, PaymentTransaction, "view")
+    else:
+        try:
+            require_active_member(member)
+        except ValidationError as error:
+            return JsonResponse({"error": " ".join(error.messages)}, status=403)
     try:
         as_of = forms.DateField().clean(request.GET.get("date", timezone.localdate()))
     except ValidationError:

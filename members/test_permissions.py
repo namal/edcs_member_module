@@ -7,6 +7,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from .test_support import legacy_member
 from .models import (
     Child,
     ChildDeposit,
@@ -55,7 +56,7 @@ class WorkspacePermissionTests(TestCase):
         from .test_support import assign_lagers
 
         assign_lagers(cls.user, [cls.lager])
-        cls.member = Member.objects.create(
+        cls.member = legacy_member(
             district=cls.district,
             office_location=cls.office,
             school=cls.school,
@@ -69,7 +70,7 @@ class WorkspacePermissionTests(TestCase):
             gender="female",
             nic_no="199012345678",
         )
-        plan_member = Member.objects.create(
+        plan_member = legacy_member(
             district=cls.district,
             office_location=cls.office,
             school=cls.school,
@@ -151,7 +152,7 @@ class WorkspacePermissionTests(TestCase):
             name="Receiving permissions lager",
             code="PERM-RECEIVE-L",
         )
-        transfer_member_row = Member.objects.create(
+        transfer_member_row = legacy_member(
             district=cls.district,
             office_location=cls.office,
             school=cls.school,
@@ -251,7 +252,7 @@ class WorkspacePermissionTests(TestCase):
                 )
         response = self.client.post(reverse("member_create"), self.member_payload())
         new_member = Member.objects.get(member_no="M-NEW")
-        self.assertEqual(new_member.status, "active")
+        self.assertEqual(new_member.status, "applicant")
         self.assertRedirects(
             response,
             reverse("member_detail", args=[new_member.pk]),
@@ -421,7 +422,7 @@ class WorkspacePermissionTests(TestCase):
         self.grant("add_member")
         response = self.client.post(reverse("member_create"), self.member_payload())
         created = Member.objects.get(member_no="M-NEW")
-        self.assertEqual(created.status, "active")
+        self.assertEqual(created.status, "applicant")
         self.assertRedirects(
             response,
             reverse("member_create"),

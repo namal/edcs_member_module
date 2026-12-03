@@ -107,7 +107,9 @@ class PaymentTransactionForm(StyledModelForm):
             self.user, PaymentTransaction
         )
         self.fields["reverses"].disabled = bool(self.instance.pk)
-        self.fields["member"].queryset = member_choices(self.user)
+        self.fields["member"].queryset = member_choices(self.user).filter(
+            status=Member.Status.ACTIVE, member_admitted_date__isnull=False
+        )
         self.fields["payment_type"].queryset = PaymentType.objects.filter(
             Q(is_active=True) | Q(pk=self.instance.payment_type_id)
         )

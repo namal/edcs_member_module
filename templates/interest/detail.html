@@ -75,6 +75,8 @@
         Final closing balance: LKR {{ record.final_closing_balance|floatformat:'2g' }}.
         Posted {{ record.posted_at|date:'d M Y, H:i' }}. This amount carries into next year's opening balance. The original opening balance and the year's transactions are preserved.
       </p>
+    {% elif record.member.status != 'active' %}
+      <p class="alert mt-5">Only Active Members can post interest. Applicants must complete Board Approval first.</p>
     {% elif posting %}
       <p class="muted mt-5">
         {% if record.interest_payable_account_id %}

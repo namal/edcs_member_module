@@ -58,7 +58,7 @@ class MemberWorkflowTests(TestCase):
             "admit_date": timezone.localdate().isoformat(),
             "gender": "female",
             "nic_no": "199012345678",
-            "status": "active",
+            "status": "applicant",
             "subdivision": "",
         }
         data.update(overrides)
@@ -140,7 +140,7 @@ class MemberWorkflowTests(TestCase):
         membership_approval_policy()
         response = self.client.post(reverse("member_create"), self.payload())
         member = Member.objects.get()
-        self.assertEqual(member.status, "active")
+        self.assertEqual(member.status, "applicant")
         self.assertRedirects(
             response,
             reverse("member_detail", args=[member.pk]),
@@ -1291,7 +1291,7 @@ class MemberWorkflowTests(TestCase):
         payload.pop("office_location")
         response = self.client.post(reverse("member_create"), payload)
         member = Member.objects.get()
-        self.assertEqual(member.status, "active")
+        self.assertEqual(member.status, "applicant")
         self.assertRedirects(
             response,
             reverse("member_detail", args=[member.pk]),

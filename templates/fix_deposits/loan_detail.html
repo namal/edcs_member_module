@@ -41,7 +41,7 @@
     <p class="field-help">
       The bank assesses interest and records it as an interest charge. Record repayments with separate principal and interest amounts. Then explicitly settle the loan after confirming all interest through settlement has been assessed and paid.
     </p>
-    {% if not loan.settled_on and perms.members.change_fixdepositaccount %}
+    {% if not loan.settled_on and perms.members.change_fixdepositaccount and loan.account.member.status == 'active' %}
       <div class="mt-5 flex flex-wrap gap-3">
         <a class="btn btn-primary" href="{% url 'fix_loan_entry' loan.pk %}">Record repayment / interest charge</a><a class="btn btn-secondary" href="{% url 'fix_loan_settle' loan.pk %}">Settle loan</a>
       </div>

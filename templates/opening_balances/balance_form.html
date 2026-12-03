@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
 
 {% block content %}
+  {% if member.status != 'active' %}
+    <div class="alert mb-6">
+      Only Active Members can perform financial transactions. Applicants must complete Board Approval first.
+    </div>
+  {% endif %}
   <div class="mb-7 flex flex-wrap items-start justify-between gap-4">
     <div>
       <p class="eyebrow mb-2">Opening Balances / Member balances</p>
@@ -61,7 +66,9 @@
              href="{% if perms.members.view_openingbalance %}{% url 'opening_balance_list' %}{% else %}{% url 'dashboard' %}{% endif %}">Cancel</a>
           <button class="btn btn-primary"
                   data-submit-label="Saving balances…"
-                  {% if not form.payment_types %}disabled{% endif %}>Save opening balances</button>
+                  {% if not form.payment_types or member.status != 'active' %}disabled{% endif %}>
+            Save opening balances
+          </button>
         </div>
       </div>
       <aside class="card p-6">

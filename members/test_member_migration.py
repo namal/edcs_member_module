@@ -271,7 +271,7 @@ class MemberMigrationTests(TestCase):
             record.member_id, getattr(response.context, "form", response.content)
         )
         member = record.member
-        self.assertEqual(member.status, Member.Status.ACTIVE)
+        self.assertEqual(member.status, Member.Status.APPLICANT)
         self.assertEqual(member.phone_mobile, "0771234567")
         self.assertIsNotNone(member.expected_retirement_date)
         self.assertTrue(member.ledgers.exists())

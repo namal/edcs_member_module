@@ -11,6 +11,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from .test_support import legacy_member
 from . import models as m
 from .approval_services import decide, decision_rights, visible_requests
 from .ledger_tracking import ledger_actor
@@ -84,7 +85,7 @@ class MembershipStatusTests(TestCase):
                 codename__in=["view_memberstatusrequest", "add_memberstatusrequest"]
             )
         )
-        cls.member = m.Member.objects.create(
+        cls.member = legacy_member(
             district=cls.branch,
             office_location=cls.office,
             school=cls.school,
@@ -316,7 +317,7 @@ class MembershipStatusTests(TestCase):
         self.member.refresh_from_db()
         self.assertEqual(self.member.status, "active")
 
-    def test_new_registration_is_active_without_approval(self):
+    def test_new_registration_is_applicant_awaiting_board_approval(self):
         data = {
             "district": self.branch.pk,
             "office_location": self.office.pk,
@@ -339,12 +340,12 @@ class MembershipStatusTests(TestCase):
         response = self.client.post(reverse("member_create"), data)
         self.assertEqual(response.status_code, 302)
         new = m.Member.objects.get(member_no="STATUS-NEW")
-        self.assertEqual(new.status, "active")
+        self.assertEqual(new.status, "applicant")
         self.assertFalse(new.status_requests.exists())
         self.assertFalse(m.ApprovalRequest.objects.exists())
         self.assertIsNone(new.member_admitted_date)
         self.assertEqual(new.ledgers.count(), 1)
-        self.assertEqual(new.active_periods.count(), 1)
+        self.assertEqual(new.active_periods.count(), 0)
 
     def test_new_registration_succeeds_without_any_approval_policy(self):
         self.policy.is_active = False
@@ -371,7 +372,9 @@ class MembershipStatusTests(TestCase):
             },
         )
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(m.Member.objects.get(member_no="NO-POLICY").status, "active")
+        self.assertEqual(
+            m.Member.objects.get(member_no="NO-POLICY").status, "applicant"
+        )
 
     def test_state_machine_and_backdated_dates_are_rejected(self):
         with self.assertRaises(ValidationError):
@@ -425,7 +428,7 @@ class MembershipStatusTests(TestCase):
     def test_pending_member_cannot_post_financial_entries_or_bypass_via_retirement(
         self,
     ):
-        pending = m.Member.objects.create(
+        pending = legacy_member(
             district=self.branch,
             office_location=self.office,
             school=self.school,

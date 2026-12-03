@@ -8,6 +8,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from .test_support import legacy_member
 from .models import (
     District,
     Lager,
@@ -62,7 +63,7 @@ class DistrictAccessTests(TestCase):
                 name=f"Access Lager {index}",
                 code=f"ACCESS-L-{index}",
             )
-            member = Member.objects.create(
+            member = legacy_member(
                 district=district,
                 office_location=office,
                 school=school,
@@ -195,7 +196,7 @@ class DistrictAccessTests(TestCase):
         response = self.client.post(reverse("member_create"), self.member_payload())
         saved = Member.objects.get(member_no="ACCESS-NEW")
         self.assertEqual(saved.district, self.districts[0])
-        self.assertEqual(saved.status, "active")
+        self.assertEqual(saved.status, "applicant")
         self.assertRedirects(
             response,
             reverse("member_detail", args=[saved.pk]),

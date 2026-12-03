@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
 
 {% block content %}
+  {% if account.member.status != 'active' %}
+    <div class="alert mb-6">
+      Only Active Members can perform financial transactions. Applicants must complete Board Approval first.
+    </div>
+  {% endif %}
   <div class="mb-7">
     <p class="eyebrow mb-2">Fix Deposit Loans &amp; Withdrawals</p>
     <h1 class="page-title">
@@ -68,7 +73,9 @@
     <div class="flex justify-end gap-3">
       <a class="btn btn-secondary"
          href="{% if perms.members.view_fixdepositaccount %}{% url 'fix_deposit_detail' account.pk %}{% else %}{% url 'dashboard' %}{% endif %}">Cancel</a>
-      <button class="btn btn-primary" data-submit-label="Posting…">{{ title }}</button>
+      <button class="btn btn-primary"
+              data-submit-label="Posting…"
+              {% if account.member.status != 'active' %}disabled{% endif %}>{{ title }}</button>
     </div>
   </form>
 {% endblock %}

@@ -9,6 +9,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from .test_support import legacy_member
 from .models import (
     District,
     Lager,
@@ -45,7 +46,7 @@ class PaymentPlanTests(TestCase):
         lager = Lager.objects.create(
             zonal_office=office, name="Plan Lager", code="PLAN-L"
         )
-        cls.member = Member.objects.create(
+        cls.member = legacy_member(
             district=district,
             office_location=office,
             school=department,
@@ -59,7 +60,7 @@ class PaymentPlanTests(TestCase):
             gender="female",
             nic_no="199012345678",
         )
-        cls.other = Member.objects.create(
+        cls.other = legacy_member(
             district=district,
             office_location=office,
             school=department,

@@ -428,18 +428,6 @@ def member_form(request, pk=None, migration_pk=None):
             try:
                 with transaction.atomic():
                     member = form.save()
-                    from .models import MemberActivePeriod
-                    from .status_models import status_write
-
-                    token = status_write.set(True)
-                    try:
-                        MemberActivePeriod.objects.create(
-                            member=member,
-                            ledger=member.ledgers.get(status="active"),
-                            started_at=timezone.now(),
-                        )
-                    finally:
-                        status_write.reset(token)
                     if migration_record:
                         migration_record.member = member
                         migration_record.completed_at = timezone.now()
@@ -454,7 +442,7 @@ def member_form(request, pk=None, migration_pk=None):
             else:
                 messages.success(
                     request,
-                    f"{member.member_no} registered successfully and is active.",
+                    f"{member.member_no} registered as an Applicant awaiting Board Approval.",
                 )
                 return (
                     redirect("member_detail", pk=member.pk)

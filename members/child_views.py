@@ -455,6 +455,12 @@ def child_deposit_status(request, pk):
     ):
         raise PermissionDenied
     deposit = scoped_deposit(request.user, pk)
+    from .financial_eligibility import require_active_member
+
+    try:
+        require_active_member(deposit.child.member)
+    except ValidationError as error:
+        return JsonResponse({"error": " ".join(error.messages)}, status=403)
     try:
         as_of = forms.DateField().clean(request.GET.get("date", timezone.localdate()))
     except ValidationError:

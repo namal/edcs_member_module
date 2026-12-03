@@ -63,8 +63,10 @@ class FixAccountForm(StyledModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["member"].queryset = district_records(self.user, Member).order_by(
-            "member_no", "pk"
+        self.fields["member"].queryset = (
+            district_records(self.user, Member)
+            .filter(status=Member.Status.ACTIVE, member_admitted_date__isnull=False)
+            .order_by("member_no", "pk")
         )
         self.fields["member"].widget.attrs["data-searchable-select"] = ""
         self.fields["policy"].queryset = FixDepositPolicy.objects.filter(

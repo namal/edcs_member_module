@@ -31,7 +31,16 @@ class MemberIdentityTests(TestCase):
     def member(self, **overrides):
         form = MemberForm(self.payload(**overrides))
         self.assertTrue(form.is_valid(), form.errors)
-        return form.save()
+        member = form.save()
+        from .board_models import BoardApproval
+
+        BoardApproval.record(
+            actor=self.user,
+            board_approval_date=timezone.localdate(),
+            member_ids=[member.pk],
+        )
+        member.refresh_from_db()
+        return member
 
     def test_examples_and_titles_generate_short_names(self):
         for full, expected in (

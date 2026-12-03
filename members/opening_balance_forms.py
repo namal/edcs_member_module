@@ -25,11 +25,16 @@ class OpeningBalanceMemberForm(forms.Form):
         widget=forms.Select(attrs={"class": "field-input"}),
     )
 
-    def __init__(self, *args, user, **kwargs):
+    def __init__(self, *args, user, active_only=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["member"].queryset = district_records(user, Member).order_by(
             "member_no", "pk"
         )
+
+        if active_only:
+            self.fields["member"].queryset = self.fields["member"].queryset.filter(
+                status=Member.Status.ACTIVE, member_admitted_date__isnull=False
+            )
 
 
 class OpeningBalanceForm(StyledModelForm):

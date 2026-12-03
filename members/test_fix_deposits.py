@@ -12,6 +12,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from .test_support import legacy_member
 from .access_forms import WorkspaceRoleForm, WorkspaceUserForm
 from .fix_deposit_forms import FixPolicyForm
 from .fix_deposit_services import (
@@ -69,7 +70,7 @@ class FixDepositTests(TestCase):
                 district=district, name=f"Fix office {index}", code=f"FIX-Z-{index}"
             )
             cls.members.append(
-                Member.objects.create(
+                legacy_member(
                     district=district,
                     office_location=office,
                     member_no=f"FIX-M-{index}",

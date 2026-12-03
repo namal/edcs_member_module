@@ -118,43 +118,67 @@ All 25 Sri Lankan districts are provided as editable master records with provinc
 5. Open **Member directory → Register member**. Department and lager are mandatory. Type a department name or code directly in the **Department** combo to filter its alphabetical dropdown, then click a result or use the arrow keys and Enter to select it. Choosing a district narrows departments to that district; choosing a zonal office narrows them further. Clear the text or location selections to broaden the list. You can also select a department first to fill its district, full province name, short name, zonal office and optional subdivision from the saved relationships. Select a lager from the department’s zonal office. Changing the zone clears a lager from another zone. Department labels include the department name, full province name with its short name in parentheses, district, zonal office and subdivision when present.
 6. Enter the member information, including the required office address. Search and filter the directory, export records, or open a profile to edit and print it.
 
-## Immediate processing and separate board admission
+## Member registration and Board Approval
 
-Apply migrations `0040_board_admissions` and `0041_retire_workflow_approvals` with
-`python manage.py migrate`. Registration creates active members immediately.
-Authorized edits, transfers, contributions (including below-plan amounts), status
-changes and eligible Fix Deposit withdrawals no longer wait for workflow approval.
-Module permissions, assigned branches/offices/ledgers, financial validation,
-period locks, duplicate-posting protection and permanent audit history still apply.
-Status changes retain reasons and effective dates; future changes are scheduled.
+Run `python manage.py migrate` to apply `0046_enforce_board_admission` after
+existing migrations. New registrations, including completed migration profiles,
+start as **Applicant** and appear automatically in the pending Board Approval
+queue. Registration still assigns the existing ledger and maintenance officer;
+active membership begins only after Board Approval. Incomplete imported profiles
+remain in their separate completion list.
 
-Workflow level configuration and decisions have been retired. Existing hierarchy
-and decision rows remain as read-only historical evidence. The migration disables
-old policies and cancels pending requests without applying pending financial
-changes. Re-enter any needed financial activity through its normal form. Already
-registered members awaiting activation become active; incomplete imported profiles
-remain in their separate completion list. No board admission dates are invented.
+Open **Board Approvals** (`/board-approvals/`) for pending applicants and approval
+history. The dashboard immediately displays all undated applicants and provides
+selection checkboxes, a common Board Approval Date picker and **Apply Board
+Approval** for individual or bulk approval. The existing entry URL
+(`/board-approvals/new/`) uses the same approval service. Filter by department, district/branch, zonal office,
+member name/number and registration dates. **Approve all applicants matching these
+filters across every page** applies the current filters, including search.
 
-Open **Board Approvals → Record board approval** (`/board-approvals/new/`). Enter
-the board approval date, optional board reference and remarks. Tick members on the
-current page, or choose **Apply to all eligible members in my access** to include
-all pages regardless of the search filter. Only members without a board admission
-date are eligible. Regular officers remain limited to their assigned branch,
-zonal office and ledger; administrators can include all eligible members.
+Grant **Board Approvals → View** to browse the central queue and history and
+**Add** to record decisions (`members.record_board_approval`). Board users can
+see and approve applicants across every department, branch, zonal office and
+ledger, including when they have no ledger assignments. This exception applies
+only inside Board Approval. Ordinary member pages, financial modules, reports and
+audit-log access retain their existing permissions and scope restrictions.
 
-The separate models are in `members/board_models.py`: `BoardApproval` records the
-board decision and recorder; `BoardApprovalMember` permanently links its members.
-`BoardApproval.record()` atomically records the batch and sets each member's
-`member_admitted_date`. The **Board admission date** appears read-only in member
-registration and profiles. The older `admit_date` remains intact for existing
-registration/account dates and financial history. Recording a board date does not
-change membership status or block any other activity.
+`BoardApproval.record()` atomically locks eligible applicants, records the Board
+decision and member links, changes **Applicant → Active Member**, sets
+`member_admitted_date` to the Board approval date, and opens the member's active
+period on the existing ledger. It does not create another status request or
+approval process. The older `admit_date` registration/account date stays intact.
+Only pending applicants qualify; future dates, stale selections, duplicate
+admissions and changes/deletions of Board history are rejected. Concurrent
+submissions cannot approve the same member twice.
 
-Grant **Board Approvals → View** to browse history and **Add** to record decisions
-(the latter uses `members.record_board_approval`). No approval levels, approver
-assignments or separate Member Edit permission are needed. Future board dates,
-foreign members, duplicate admissions and edits/deletions of board history are
-rejected. Concurrent submissions cannot admit the same member twice.
+Each new approval retains its business approval date, recording timestamp,
+authorised user, and previous/updated member statuses. Member audit events also
+record the admission date and status transition. Historical Board records retain
+their original facts without invented status changes. Every member without a
+Board Admission Date is an Applicant, including legacy records incorrectly marked
+active, inactive, retired or approved. Migration `0046` corrects those statuses,
+closes invalid open membership periods with a system audit record, and preserves
+all financial transactions, ledger assignments and prior Board decisions. A new
+Board approval opens a fresh active period on the original ledger. Admission
+history permits a retained older decision plus a corrective approval, while member
+locking and the saved admission date prevent duplicate approvals. The database
+rejects any non-Applicant status with a missing admission date. The Board admission date and registration status are
+read-only in the registration form.
+
+Financial entries, contributions, loan issues/repayments, withdrawals, opening
+balances and child-account transactions require an **Active Member** with a valid Board Admission Date. Forms and
+entry APIs enforce eligibility, and financial saves recheck persisted status
+under the existing member lock. Draft interest calculations and zero-interest
+year-end snapshots remain available for historical accounting; monetary interest
+postings require active membership. Existing records remain available for
+permitted historical viewing.
+
+Existing permission management, historical approval hierarchy and decisions,
+ledger assignment, financial validations, period locks and duplicate-posting
+protection remain in place. Other authorised work uses the existing immediate
+processing rules. Membership Status continues to record inactivation and
+reactivation reasons and effective dates; future status changes remain scheduled.
+Applicants must use Board Approval for initial activation.
 
 ## Member Transfers and permanent ledgers
 
@@ -309,7 +333,7 @@ python manage.py runserver
 
 ## Member information
 
-District, derived province, zonal office, required department and lager, optional subdivision, member number, computer number, full name, monthly salary in LKR, office and private addresses, office/mobile/home phone numbers, admission date, gender, NIC number, and active/inactive status are supported. Office address is required. Department and lager are required for member registration and updates. Computer number, office/home phones and subdivision are optional. A department with a subdivision can be selected even when the member’s subdivision is left blank.
+District, derived province, zonal office, required department and lager, optional subdivision, member number, computer number, full name, monthly salary in LKR, office and private addresses, office/mobile/home phone numbers, admission date, gender, NIC number, and Applicant/Active Member/Inactive/Retired membership statuses are supported. Office address is required. Department and lager are required for member registration and updates. Computer number, office/home phones and subdivision are optional. A department with a subdivision can be selected even when the member’s subdivision is left blank.
 
 The hierarchy is **District → Zonal office → Lager → Members**. A lager has a name, globally unique code and a required zonal office; its district is derived from that office. Lager names must be unique within a zone and may repeat in different zones. Department and lager selections are mandatory in member forms and model validation. Registration limits lagers to the selected zonal office and rejects mismatched assignments on the server. The Lager master supports district, zone and name/code filters. Member directory zone filters narrow the lager choices, and CSV exports follow the same member filters. Lagers with members cannot change zone or be deleted. Inactive lagers remain available only for existing assignments during editing. Each zonal office also has subdivisions. A department belongs to a district and zonal office, with an optional subdivision. The member form derives district and zonal office from the selected department. Existing inactive selections remain available when editing historical records. Zonal offices, subdivisions and departments with linked records cannot move to a conflicting parent. Linked master records are protected against deletion; mark them inactive to retain history. The existing `OfficeLocation` database model and `/offices/` URLs are retained to preserve existing references, with “Zonal office” used in the interface and exports.
 

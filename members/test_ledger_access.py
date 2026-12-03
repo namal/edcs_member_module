@@ -12,6 +12,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from .test_support import legacy_member
 from . import models as m
 from .access_forms import WorkspaceUserForm
 from .approval_services import decide
@@ -68,7 +69,7 @@ class LedgerAccessTests(TestCase):
                 code=f"ACL-LEDGER-{index}",
                 maintenance_officer=user,
             )
-            member = m.Member.objects.create(
+            member = legacy_member(
                 district=cls.district,
                 office_location=cls.office,
                 school=cls.school,

@@ -45,7 +45,7 @@
   </section>
   <section class="card overflow-hidden">
     <div class="card-heading">
-      <h2 class="section-title">Admitted members in your access</h2>
+      <h2 class="section-title">Approved members</h2>
     </div>
     <table class="w-full text-left text-sm">
       <thead>
@@ -53,13 +53,14 @@
           <th class="px-6 py-3">Member number</th>
           <th class="px-6 py-3">Name</th>
           <th class="px-6 py-3">Admission date</th>
+          <th class="px-6 py-3">Previous status → Updated status</th>
         </tr>
       </thead>
       <tbody>
         {% for item in page_obj %}
           <tr class="border-b border-slate-100">
             <td class="px-6 py-4 font-mono">
-              {% if perms.members.view_member %}
+              {% if perms.members.view_member and item.can_view_member %}
                 <a class="text-link" href="{% url 'member_detail' item.member_id %}">{{ item.member.member_no }}</a>
               {% else %}
                 {{ item.member.member_no }}
@@ -67,6 +68,13 @@
             </td>
             <td class="px-6 py-4">{{ item.member.full_name }}</td>
             <td class="px-6 py-4">{{ batch.board_approval_date|date:'d M Y' }}</td>
+            <td class="px-6 py-4">
+              {% if item.previous_status %}
+                {{ item.previous_status|title }} → {{ item.updated_status|title }} Member
+              {% else %}
+                Historical admission; status change not recorded
+              {% endif %}
+            </td>
           </tr>
         {% endfor %}
       </tbody>

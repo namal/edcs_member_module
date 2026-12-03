@@ -11,6 +11,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from openpyxl import Workbook
 
+from .test_support import legacy_member
 from .csv_imports import (
     MAX_BYTES,
     TARGETS,
@@ -164,7 +165,7 @@ class CSVImportTests(TestCase):
             apply_import(batch.pk, self.admin)
 
     def test_registered_members_and_history_are_preserved(self):
-        member = Member.objects.create(
+        member = legacy_member(
             district=self.branch,
             office_location=self.office,
             lager=self.lager,

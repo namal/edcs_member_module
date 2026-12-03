@@ -14,6 +14,7 @@ from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from .test_support import legacy_member
 from . import models as m
 from .approval_forms import HierarchyForm
 from .approval_scope import PAYMENT_EXCEPTIONS
@@ -23,7 +24,7 @@ from .contribution_services import allocation_preview, post_receipt
 from .ledger_tracking import ledger_actor
 
 
-def setup_records(cls):
+def setup_records(cls, *, applicant=False):
     cls.today = timezone.localdate()
     cls.admin = get_user_model().objects.create_superuser(
         "allocation-admin", password="test-only-pass"
@@ -66,7 +67,8 @@ def setup_records(cls):
     lager = m.Lager.objects.create(
         zonal_office=office, name="Allocation lager", code="ALLOC-L"
     )
-    cls.member = m.Member.objects.create(
+    create_member = m.Member.objects.create if applicant else legacy_member
+    cls.member = create_member(
         district=cls.district,
         office_location=office,
         school=school,

@@ -408,7 +408,8 @@ class Member(models.Model):
         UNSPECIFIED = "unspecified", "Prefer not to say"
 
     class Status(models.TextChoices):
-        ACTIVE = "active", "Active"
+        APPLICANT = "applicant", "Applicant"
+        ACTIVE = "active", "Active Member"
         INACTIVE = "inactive", "Inactive"
         RETIRED = "retired", "Retired"
         PENDING = "pending", "Awaiting activation"
@@ -497,7 +498,7 @@ class Member(models.Model):
         "NIC number", max_length=12, unique=True, validators=[nic_validator]
     )
     status = models.CharField(
-        max_length=10, choices=Status.choices, default=Status.ACTIVE
+        max_length=10, choices=Status.choices, default=Status.APPLICANT
     )
     pension_date = models.DateField(
         "Pension date",
@@ -517,7 +518,12 @@ class Member(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(salary__gte=0), name="member_salary_nonnegative"
-            )
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status="applicant")
+                | models.Q(member_admitted_date__isnull=False),
+                name="member_status_requires_board_date",
+            ),
         ]
 
     def __str__(self):
@@ -584,6 +590,9 @@ class Member(models.Model):
         from .permissions import guard_member_actor
 
         guard_member_actor(self)
+        from .status_services import guard_status_change
+
+        guard_status_change(self)
         self.update_generated_fields()
         self.validate_retirement()
         from .transfer_services import guard_member_location

@@ -196,13 +196,27 @@ def ledger_context(obj, *, deleting=False, locking=True):
     member = (Member.objects.select_for_update() if locking else Member.objects).get(
         pk=member_id
     )
-    if member.status == "pending" and obj._meta.model_name in DATED_POSTINGS | {
+    financial_write = obj._meta.model_name in DATED_POSTINGS | {
         "openingbalance",
         "openingbalanceamount",
-    }:
-        raise ValidationError(
-            "This legacy member is pending activation. Record activation in Membership Status before posting."
+        "fixdepositaccount",
+        "depositinterestquarter",
+    }
+    if obj._meta.model_name in {"depositinterestyear", "childdepositinterestyear"}:
+        # Draft calculations and a zero-interest year-end snapshot move no money.
+        # Preserve those accounting records, including for existing inactive members.
+        financial_write = (
+            bool(obj.posted_at)
+            and (
+                obj._meta.get_field("annual_interest").to_python(obj.annual_interest)
+                or 0
+            )
+            > 0
         )
+    if financial_write:
+        from .financial_eligibility import require_active_member
+
+        require_active_member(member)
     if ledger_actor.get() is not None:
         from .permissions import require_member_access
 

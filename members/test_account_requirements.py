@@ -8,6 +8,7 @@ from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
 
+from .test_support import legacy_member
 from . import models as m
 from .account_services import assign_template
 from .deposit_interest import interest_report, post_interest_year, save_interest_year
@@ -34,7 +35,7 @@ class AccountRequirementTests(TestCase):
         values.update(
             member_no="ALLOC-002", computer_no="AC-COMPUTER-2", nic_no="199056712345"
         )
-        cls.second = m.Member.objects.create(
+        cls.second = legacy_member(
             district=cls.member.district,
             office_location=cls.member.office_location,
             lager=cls.member.lager,

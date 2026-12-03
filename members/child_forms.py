@@ -89,6 +89,10 @@ class ChildDepositForm(StyledModelForm):
         self.fields["child"].queryset = (
             district_records(self.user, Child)
             .select_related("member")
+            .filter(
+                member__status=Member.Status.ACTIVE,
+                member__member_admitted_date__isnull=False,
+            )
             .filter(Q(is_active=True) | Q(pk=self.instance.child_id))
         )
         self.fields["deposit_type"].queryset = ChildDepositType.objects.filter(

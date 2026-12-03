@@ -10,6 +10,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from .test_support import legacy_member
 from .access_forms import WorkspaceRoleForm, WorkspaceUserForm
 from .child_forms import ChildDepositForm, ChildDepositTypeForm, ChildForm
 from .child_services import deposit_balance
@@ -46,7 +47,7 @@ class ChildDepositTests(TestCase):
                 district=district, name=f"Child zone {index}", code=f"CHILD-Z-{index}"
             )
             cls.members.append(
-                Member.objects.create(
+                legacy_member(
                     district=district,
                     office_location=office,
                     member_no=f"CHILD-M-{index}",

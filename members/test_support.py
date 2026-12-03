@@ -81,3 +81,24 @@ def membership_approval_policy():
     )
     level.approvers.add(reviewer)
     return policy
+
+
+def legacy_member(**kwargs):
+    """Seed an existing membership without going through new registration."""
+    from .models import Member
+    from .status_models import status_write
+    from .board_models import board_write
+    from datetime import date
+
+    kwargs.setdefault("status", Member.Status.ACTIVE)
+    if kwargs["status"] != Member.Status.APPLICANT:
+        kwargs.setdefault(
+            "member_admitted_date", kwargs.get("admit_date") or date(2020, 1, 1)
+        )
+    token = status_write.set(True)
+    board_token = board_write.set(True)
+    try:
+        return Member.objects.create(**kwargs)
+    finally:
+        board_write.reset(board_token)
+        status_write.reset(token)

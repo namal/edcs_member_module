@@ -200,6 +200,13 @@ class MemberActivePeriod(StatusHistoryModel):
         blank=True,
         related_name="opened_period",
     )
+    opened_by_board = models.OneToOneField(
+        "members.BoardApprovalMember",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="opened_period",
+    )
     closed_by_request = models.OneToOneField(
         MemberStatusRequest,
         on_delete=models.PROTECT,

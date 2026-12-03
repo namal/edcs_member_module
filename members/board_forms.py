@@ -1,7 +1,63 @@
 from django import forms
+from django.db.models import Q
 from django.utils import timezone
 
 from .board_models import BoardApproval
+from .models import District, OfficeLocation, School
+
+
+class BoardApprovalFilterForm(forms.Form):
+    q = forms.CharField(required=False, label="Member name or number")
+    department = forms.ModelChoiceField(queryset=School.objects.all(), required=False)
+    district = forms.ModelChoiceField(
+        queryset=District.objects.all(), required=False, label="District / branch"
+    )
+    zonal_office = forms.ModelChoiceField(
+        queryset=OfficeLocation.objects.all(), required=False
+    )
+    registered_from = forms.DateField(
+        required=False,
+        label="Registered from",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    registered_to = forms.DateField(
+        required=False,
+        label="Registered to",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "field-input"
+
+    def clean(self):
+        data = super().clean()
+        start, end = data.get("registered_from"), data.get("registered_to")
+        if start and end and start > end:
+            self.add_error(
+                "registered_to", "Choose a date on or after Registered from."
+            )
+        return data
+
+    def apply(self, rows):
+        if not self.is_valid():
+            return rows.none()
+        data = self.cleaned_data
+        if data.get("q"):
+            rows = rows.filter(
+                Q(member_no__icontains=data["q"]) | Q(full_name__icontains=data["q"])
+            )
+        for field, lookup in (
+            ("department", "school"),
+            ("district", "district"),
+            ("zonal_office", "office_location"),
+            ("registered_from", "created_at__date__gte"),
+            ("registered_to", "created_at__date__lte"),
+        ):
+            if data.get(field):
+                rows = rows.filter(**{lookup: data[field]})
+        return rows
 
 
 class BoardApprovalForm(forms.Form):
@@ -22,7 +78,7 @@ class BoardApprovalForm(forms.Form):
     )
     approve_all = forms.BooleanField(
         required=False,
-        label="Apply to all eligible members in my access",
+        label="Approve all applicants matching these filters across every page",
         widget=forms.CheckboxInput(attrs={"class": "field-check"}),
     )
     members = forms.ModelMultipleChoiceField(
@@ -31,10 +87,11 @@ class BoardApprovalForm(forms.Form):
         widget=forms.CheckboxSelectMultiple(),
     )
 
-    def __init__(self, *args, actor, **kwargs):
+    def __init__(self, *args, actor, filters=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["members"].queryset = BoardApproval.eligible_members(
-            actor
+        filter_form = BoardApprovalFilterForm(filters or {})
+        self.fields["members"].queryset = filter_form.apply(
+            BoardApproval.eligible_members(actor)
         ).order_by("member_no", "pk")
 
     def clean_board_approval_date(self):

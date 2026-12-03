@@ -108,6 +108,9 @@ def allocation_preview(
     remaining_allocations=None,
 ):
     """Use entered amounts exactly; plan amounts are the initial defaults."""
+    from .financial_eligibility import require_active_member
+
+    require_active_member(member)
     amount = received_money(amount)
     if not isinstance(received_on, date) or received_on > timezone.localdate():
         raise ValidationError("Choose today or an earlier receipt date.")
@@ -485,6 +488,9 @@ def post_receipt(actor, values, expected_fingerprint):
     require_permission(actor, PaymentTransaction, "add")
     member = Member.objects.select_for_update().get(pk=values["member"].pk)
     require_member_access(actor, member, lock=True)
+    from .financial_eligibility import require_active_member
+
+    require_active_member(member)
     entered_remaining = normalize_remaining_allocations(
         values.get("remaining_allocations")
     )

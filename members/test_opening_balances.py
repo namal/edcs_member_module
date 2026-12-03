@@ -8,6 +8,7 @@ from django.db.models.deletion import ProtectedError
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from .test_support import legacy_member
 from .access_forms import WorkspaceRoleForm, WorkspaceUserForm
 from .models import (
     District,
@@ -48,7 +49,7 @@ class OpeningBalanceTests(TestCase):
                 zonal_office=office, name=f"Balance Lager {index}", code=f"BAL-L{index}"
             )
             cls.members.append(
-                Member.objects.create(
+                legacy_member(
                     district=district,
                     office_location=office,
                     school=school,

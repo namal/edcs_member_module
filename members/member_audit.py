@@ -89,6 +89,8 @@ class MemberQuerySet(models.QuerySet):
 
                 for obj in self.filter(pk__in=previous):
                     obj.status = kwargs["status"]
+                    if "member_admitted_date" in kwargs:
+                        obj.member_admitted_date = kwargs["member_admitted_date"]
                     guard_status_change(obj)
             count = super().update(**kwargs)
             for member in self.model.objects.using(self.db).filter(pk__in=previous):

@@ -161,8 +161,10 @@ class ContributionForm(forms.Form):
         self.plan_rows = []
         self.context_matches = False
         self.manual_allocation = False
-        self.fields["member"].queryset = district_records(user, Member).order_by(
-            "member_no", "pk"
+        self.fields["member"].queryset = (
+            district_records(user, Member)
+            .filter(status=Member.Status.ACTIVE, member_admitted_date__isnull=False)
+            .order_by("member_no", "pk")
         )
         for field in self.fields.values():
             if not isinstance(field.widget, forms.HiddenInput):

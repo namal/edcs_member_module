@@ -10,6 +10,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from .test_support import legacy_member
 from . import models as m
 from .access_forms import WorkspaceUserForm
 from .transfer_services import assign_ledger_officer, transfer_member
@@ -51,7 +52,7 @@ class MemberTransferTests(TestCase):
             cls.schools.append(school)
             cls.lagers.append(lager)
             cls.officers.append(officer)
-        cls.member = m.Member.objects.create(
+        cls.member = legacy_member(
             district=cls.offices[0].district,
             office_location=cls.offices[0],
             school=cls.schools[0],
@@ -580,7 +581,7 @@ class MemberTransferTests(TestCase):
         )
 
     def test_safe_backdated_transfers_keep_a_complete_multi_office_chain(self):
-        member = m.Member.objects.create(
+        member = legacy_member(
             district=self.offices[0].district,
             office_location=self.offices[0],
             school=self.schools[0],

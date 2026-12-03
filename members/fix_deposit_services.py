@@ -111,6 +111,14 @@ def account_status(account, as_of):
         Decimal("0.01"), rounding=ROUND_DOWN
     )
     common = []
+    if (
+        Member.objects.filter(pk=account.member_id)
+        .exclude(status=Member.Status.ACTIVE, member_admitted_date__isnull=False)
+        .exists()
+    ):
+        common.append(
+            "Only Active Members can perform financial transactions. Applicants require Board Approval."
+        )
     if not (account.is_active and policy.is_active and policy.payment_type.is_active):
         common.append("This account, rule or payment type is inactive.")
     if as_of < account.cycle_started_on:
@@ -173,7 +181,10 @@ def _locked_account(actor, pk, action):
     member_id = get_object_or_404(
         district_records(actor, FixDepositAccount), pk=pk
     ).member_id
-    Member.objects.select_for_update().get(pk=member_id)
+    member = Member.objects.select_for_update().get(pk=member_id)
+    from .financial_eligibility import require_active_member
+
+    require_active_member(member)
     require_member_access(actor, member_id, lock=True)
     account = get_object_or_404(
         district_records(actor, FixDepositAccount)

@@ -1,0 +1,9 @@
+﻿table_name,column_name,field_name,label,data_type,max_length,nullable,primary_key,unique,foreign_key,django_default,auto_populated,composite_unique_constraint
+members_officelocation,id,id,ID,bigint,,False,True,True,,,identity,
+members_officelocation,district_id,district,Branch,bigint,,False,False,False,members_district.id,,,"unique_office_in_district: (district_id, name)"
+members_officelocation,name,name,name,varchar(150),150,False,False,False,,,,"unique_office_in_district: (district_id, name)"
+members_officelocation,code,code,code,varchar(20),20,False,False,True,,,,
+members_officelocation,address,address,address,text,,False,False,False,,,,
+members_officelocation,phone,phone,phone,varchar(22),22,False,False,False,,,,
+members_officelocation,is_active,is_active,is active,boolean,,False,False,False,,True,,
+members_officelocation,created_at,created_at,created at,timestamp with time zone,,False,False,False,,,on creation,

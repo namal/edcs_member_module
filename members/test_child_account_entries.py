@@ -6,6 +6,7 @@ from django.db.models import Sum
 from django.test import TestCase
 from django.urls import reverse
 
+from .test_support import legacy_member
 from . import models as m, test_child_contribution_allocations
 from .child_services import deposit_balance
 
@@ -262,7 +263,7 @@ class ChildAccountEntryTests(TestCase):
         )
 
     def test_child_account_cannot_be_used_for_another_member(self):
-        other = m.Member.objects.create(
+        other = legacy_member(
             district=self.member.district,
             office_location=self.member.office_location,
             school=self.member.school,

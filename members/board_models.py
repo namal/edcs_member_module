@@ -1,4 +1,4 @@
-"""Board admission records, independent of registration and activity workflows."""
+"""Central Board Approval and initial membership activation."""
 
 from contextvars import ContextVar
 
@@ -102,18 +102,23 @@ class BoardApproval(BoardHistory):
             )
 
     @classmethod
-    def eligible_members(cls, actor):
-        from .permissions import accessible_members
+    def eligible_members(cls, actor, *, viewing=False):
+        from .models import Member
 
         if (
             not actor
             or not actor.is_authenticated
             or not actor.is_active
-            or not actor.has_perm("members.record_board_approval")
+            or not (
+                actor.has_perm("members.record_board_approval")
+                or (viewing and actor.has_perm("members.view_boardapproval"))
+            )
         ):
             raise PermissionDenied("Board approval recording permission is required.")
-        return accessible_members(actor).filter(
-            member_admitted_date__isnull=True, board_admission__isnull=True
+        # This exception belongs only to Board Approval. Ordinary member/financial
+        # querysets retain department, branch, zonal office and ledger restrictions.
+        return Member.objects.filter(
+            member_admitted_date__isnull=True,
         )
 
     @classmethod
@@ -127,11 +132,18 @@ class BoardApproval(BoardHistory):
         approve_all=False,
         board_reference_number="",
         remarks="",
+        filters=None,
     ):
-        from .models import Lager, Member
+        from .models import Lager, Member, MemberActivePeriod
+        from .status_models import status_write
+        from .board_forms import BoardApprovalFilterForm
         from .ledger_tracking import ledger_actor
 
         eligible = cls.eligible_members(actor)
+        filter_form = BoardApprovalFilterForm(filters or {})
+        if not filter_form.is_valid():
+            raise ValidationError("Choose valid Board Approval filters.")
+        eligible = filter_form.apply(eligible)
         if approve_all:
             if member_ids:
                 raise ValidationError(
@@ -160,13 +172,13 @@ class BoardApproval(BoardHistory):
             .filter(pk__in=Member.objects.filter(pk__in=ids).values("lager_id"))
             .order_by("pk")
         )
-        # Recheck scope after acquiring the ownership locks.
+        # Recheck eligibility after acquiring the same locks as financial posting.
         current = set(
             cls.eligible_members(actor).filter(pk__in=ids).values_list("pk", flat=True)
         )
         if current != set(ids) or (requested is not None and current != requested):
             raise ValidationError(
-                "Some members are already admitted or outside your access. Refresh the form."
+                "Some members are no longer pending applicants. Refresh the form."
             )
         if not ids:
             raise ValidationError("No eligible members found.")
@@ -181,13 +193,22 @@ class BoardApproval(BoardHistory):
         token, actor_token = board_write.set(True), ledger_actor.set(actor)
         try:
             batch.save(force_insert=True)
-            BoardApprovalMember.objects.bulk_create(
-                [BoardApprovalMember(board_approval=batch, member_id=pk) for pk in ids],
-                batch_size=1000,
-            )
+            items = []
+            for pk in ids:
+                item = BoardApprovalMember(
+                    board_approval=batch,
+                    member_id=pk,
+                    previous_status=Member.Status.APPLICANT,
+                    updated_status=Member.Status.ACTIVE,
+                )
+                item.save(force_insert=True)
+                items.append(item)
             count = Member.objects.filter(
-                pk__in=ids, member_admitted_date__isnull=True
+                pk__in=ids,
+                status=Member.Status.APPLICANT,
+                member_admitted_date__isnull=True,
             ).update(
+                status=Member.Status.ACTIVE,
                 member_admitted_date=batch.board_approval_date,
                 updated_at=timezone.now(),
             )
@@ -195,6 +216,20 @@ class BoardApproval(BoardHistory):
                 raise ValidationError(
                     "Member admission changed concurrently. Please retry."
                 )
+            status_token = status_write.set(True)
+            try:
+                for item in items:
+                    # Registration has already assigned the member's permanent
+                    # ledger. Approval opens membership on that same ledger.
+                    ledger = item.member.ledgers.get(status="active")
+                    MemberActivePeriod.objects.create(
+                        member_id=item.member_id,
+                        ledger=ledger,
+                        started_at=batch.recorded_at,
+                        opened_by_board=item,
+                    )
+            finally:
+                status_write.reset(status_token)
         finally:
             ledger_actor.reset(actor_token)
             board_write.reset(token)
@@ -205,12 +240,20 @@ class BoardApprovalMember(BoardHistory):
     board_approval = models.ForeignKey(
         BoardApproval, on_delete=models.PROTECT, related_name="items"
     )
-    member = models.OneToOneField(
-        "members.Member", on_delete=models.PROTECT, related_name="board_admission"
+    member = models.ForeignKey(
+        "members.Member", on_delete=models.PROTECT, related_name="board_admissions"
     )
+    # Blank for historical admissions whose status was not changed by the Board.
+    previous_status = models.CharField(max_length=10, blank=True)
+    updated_status = models.CharField(max_length=10, blank=True)
 
     class Meta:
         default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["board_approval", "member"], name="board_batch_member_unique"
+            )
+        ]
 
     def __str__(self):
         return f"{self.member} · {self.board_approval.board_approval_date}"

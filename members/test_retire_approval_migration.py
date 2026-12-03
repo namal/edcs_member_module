@@ -13,9 +13,10 @@ class RetireApprovalMigrationTests(TestCase):
     def setUpTestData(cls):
         setup_records(cls)
 
-    def test_retirement_preserves_history_without_posting_pending_money_or_board_dates(
+    def test_retirement_preserves_history_without_posting_pending_money_or_changing_board_dates(
         self,
     ):
+        original_board_date = self.member.member_admitted_date
         apps = (
             MigrationLoader(None)
             .project_state([("members", "0040_board_admissions")])
@@ -63,7 +64,7 @@ class RetireApprovalMigrationTests(TestCase):
         self.assertIsNotNone(request.completed_at)
         self.assertEqual(status.state, "cancelled")
         self.assertEqual(self.member.status, "active")
-        self.assertIsNone(self.member.member_admitted_date)
+        self.assertEqual(self.member.member_admitted_date, original_board_date)
         self.assertFalse(m.PaymentTransaction.objects.exists())
         self.assertFalse(m.BoardApproval.objects.exists())
         self.assertEqual(self.member.active_periods.count(), 1)

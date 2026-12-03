@@ -1,0 +1,13 @@
+<section class="card mb-6 p-6">
+  <form method="get">
+    <div class="form-grid">
+      {% for field in filter_form %}
+        {% include 'components/field.html' with field=field %}
+      {% endfor %}
+    </div>
+    <div class="mt-4 flex gap-3">
+      <button class="btn btn-secondary">Filter applicants</button>
+      <a class="text-link" href="{{ request.path }}">Clear filters</a>
+    </div>
+  </form>
+</section>

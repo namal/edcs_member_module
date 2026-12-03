@@ -9,6 +9,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 
+from .test_support import legacy_member
 from . import models as m
 from .access_forms import WorkspaceUserForm, workspace_permissions
 from .contribution_services import post_receipt
@@ -40,7 +41,7 @@ class ZonalAccessTests(TestCase):
             code="MULTI-L2",
             maintenance_officer=cls.user,
         )
-        cls.second_member = m.Member.objects.create(
+        cls.second_member = legacy_member(
             district=cls.district,
             office_location=cls.second_office,
             school=cls.second_school,

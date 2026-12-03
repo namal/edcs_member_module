@@ -407,6 +407,12 @@ def fix_deposit_status(request, pk):
     ):
         raise PermissionDenied
     account = account_for(request.user, pk)
+    from .financial_eligibility import require_active_member
+
+    try:
+        require_active_member(account.member)
+    except ValidationError as error:
+        return JsonResponse({"error": " ".join(error.messages)}, status=403)
     try:
         day = forms.DateField().clean(request.GET.get("date", timezone.localdate()))
     except ValidationError:

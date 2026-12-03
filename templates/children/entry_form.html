@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
 
 {% block content %}
+  {% if deposit.child.member.status != 'active' %}
+    <div class="alert mb-6">
+      Only Active Members can perform financial transactions. Applicants must complete Board Approval first.
+    </div>
+  {% endif %}
   <div class="mb-7">
     <p class="eyebrow mb-2">Child Deposits / Debit &amp; Credit</p>
     <h1 class="page-title">
@@ -59,7 +64,9 @@
   <div class="flex justify-end gap-3">
     <a class="btn btn-secondary"
        href="{% if perms.members.view_childdeposit %}{% url 'child_deposit_detail' deposit.pk %}{% else %}{% url 'dashboard' %}{% endif %}">Cancel</a>
-    <button class="btn btn-primary" data-submit-label="Saving…">Save entry</button>
+    <button class="btn btn-primary"
+            data-submit-label="Saving…"
+            {% if deposit.child.member.status != 'active' %}disabled{% endif %}>Save entry</button>
   </div>
 </form>
 {% endblock %}

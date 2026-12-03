@@ -37,6 +37,12 @@ def contribution_child_accounts(request):
     if not member_id.isdigit():
         return JsonResponse({"error": "Select a valid member."}, status=400)
     member = get_object_or_404(district_records(request.user, Member), pk=member_id)
+    from .financial_eligibility import require_active_member
+
+    try:
+        require_active_member(member)
+    except ValidationError as error:
+        return JsonResponse({"error": " ".join(error.messages)}, status=403)
     accounts = (
         district_records(request.user, ChildDeposit)
         .filter(

@@ -1,0 +1,19 @@
+{% if form.errors %}
+  <div class="alert message-error" role="alert">
+    Please check your selection and date. {{ form.non_field_errors }}{{ form.members.errors }}
+  </div>
+{% endif %}
+<section class="form-section">
+  <h2 class="section-title mb-5">Board decision</h2>
+  <div class="form-grid">
+    {% include 'components/field.html' with field=form.board_approval_date %}
+    {% include 'components/field.html' with field=form.board_reference_number %}
+    {% include 'components/field.html' with field=form.remarks wide=True %}
+  </div>
+  <label class="mt-5 flex items-center gap-3">
+    {{ form.approve_all }}<span>Select all applicants matching these filters across every page ({{ eligible_count }})</span>
+  </label>
+  <p class="field-help mt-2">
+    With no filters, select all applicants across all zonal offices. To approve an entire zonal office, filter by that office and select all. Otherwise, tick individual applicants below.
+  </p>
+</section>

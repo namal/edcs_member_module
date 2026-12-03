@@ -451,6 +451,28 @@ class DepositInterestTests(TestCase):
             PaymentTransaction.objects.filter(interest_posting__isnull=False).count(), 1
         )
 
+    def test_inactive_member_can_review_interest_but_cannot_post_it(self):
+        from .status_models import status_write
+
+        self.opening(day=date(2025, 1, 1))
+        record = save_interest_year(self.member, self.payment_type, date(2025, 1, 1))
+        token = status_write.set(True)
+        try:
+            Member.objects.filter(pk=self.member.pk).update(status="inactive")
+        finally:
+            status_write.reset(token)
+        url = reverse("deposit_interest_edit", args=[record.pk])
+        response = self.client.get(url)
+        self.assertContains(response, "Only Active Members can post interest")
+        self.assertNotContains(response, 'data-submit-label="Posting interest…"')
+        response = self.client.post(
+            url, {"calculation_hash": response.context["calculation_hash"]}, follow=True
+        )
+        self.assertContains(response, "Only Active Members")
+        record.refresh_from_db()
+        self.assertIsNone(record.posted_at)
+        self.assertFalse(PaymentTransaction.objects.exists())
+
     def test_opening_balance_screen_shows_annual_carry_forward(self):
         record = self.posted_year()
         response = self.client.get(

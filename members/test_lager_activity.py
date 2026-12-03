@@ -9,6 +9,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from .test_support import legacy_member
 from . import models as m
 from .lager_activity import activity_query, decorate_event
 
@@ -41,7 +42,7 @@ class LagerActivityTests(TestCase):
                 name=f"Report department {index}",
                 code=f"RD-{index}",
             )
-            member = m.Member.objects.create(
+            member = legacy_member(
                 district=district,
                 office_location=zone,
                 lager=lager,
@@ -462,7 +463,7 @@ class LagerActivityTests(TestCase):
     def test_lager_totals_include_multiple_members_and_member_filter_is_independent(
         self,
     ):
-        member = m.Member.objects.create(
+        member = legacy_member(
             district=self.district,
             office_location=self.member.office_location,
             school=self.member.school,
