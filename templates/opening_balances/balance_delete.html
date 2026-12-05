@@ -7,7 +7,7 @@
     <p class="muted mt-3">
       This removes the opening balance record and all of its amounts. The member and their payment plan remain saved.
     </p>
-    <form method="post" class="mt-6 flex justify-end gap-3">
+    <form method="post" class="form-actions mt-6 justify-end">
       {% csrf_token %}
       <a class="btn btn-secondary"
          href="{% if perms.members.view_openingbalance %}{% url 'opening_balance_detail' balance.pk %}{% else %}{% url 'dashboard' %}{% endif %}">Cancel</a>

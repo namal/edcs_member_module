@@ -14,7 +14,7 @@
         This action permanently removes the record. Branches and offices with linked records cannot be deleted.
       </p>
       <p class="muted mt-3">To keep historical information, cancel and mark the record inactive instead.</p>
-      <form method="post" class="mt-7 flex justify-end gap-2">
+      <form method="post" class="form-actions mt-7 justify-end">
         {% csrf_token %}<a href="{% if can_view_list %}{% url back %}{% else %}{% url 'dashboard' %}{% endif %}"
    class="btn btn-secondary">Cancel</a>
         <button class="btn btn-danger">Delete record</button>

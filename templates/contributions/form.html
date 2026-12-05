@@ -166,7 +166,7 @@
         {% include 'contributions/remaining_row.html' with allocation=form.remaining_formset.empty_form %}
       </template>
     </section>
-    <div class="flex flex-wrap justify-end gap-3">
+    <div class="form-actions justify-end">
       <button class="btn btn-secondary" name="intent" value="preview">Preview allocation</button>
       {% if preview and preview.is_balanced and not form.errors %}
         <button class="btn btn-primary"

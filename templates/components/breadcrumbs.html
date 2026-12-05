@@ -1,0 +1,24 @@
+{% if breadcrumbs %}
+  <nav aria-label="Breadcrumb">
+    <ol class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal leading-6 text-slate-600">
+      {% for crumb in breadcrumbs %}
+        <li class="flex min-w-0 max-w-full items-center gap-2">
+          {% if not forloop.first %}
+            <svg class="icon h-3 w-3 text-slate-400" aria-hidden="true">
+              <use href="#i-chevron" />
+            </svg>
+          {% endif %}
+          {% if forloop.last %}
+            <span class="min-w-0 font-semibold text-slate-900 [overflow-wrap:anywhere]"
+                  aria-current="page">{{ crumb.label }}</span>
+          {% elif crumb.url %}
+            <a href="{{ crumb.url }}"
+               class="min-w-0 rounded hover:text-brand-600 hover:underline [overflow-wrap:anywhere]">{{ crumb.label }}</a>
+          {% else %}
+            <span class="min-w-0 [overflow-wrap:anywhere]">{{ crumb.label }}</span>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+  </nav>
+{% endif %}

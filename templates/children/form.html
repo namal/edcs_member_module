@@ -40,7 +40,7 @@
         </p>
       {% endif %}
     </section>
-    <div class="flex justify-end gap-3">
+    <div class="form-actions justify-end">
       <a class="btn btn-secondary"
          href="{% if can_view %}{% url back %}{% else %}{% url 'dashboard' %}{% endif %}">Cancel</a>
       <button class="btn btn-primary" data-submit-label="Saving…">Save</button>

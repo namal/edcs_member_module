@@ -9,31 +9,33 @@
     </div>
   {% endif %}
   <div class="card">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>File</th>
-          <th>Uploaded</th>
-          <th>Rows / errors</th>
-          <th>Imported</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for batch in batches %}
+    <div class="overflow-x-auto">
+      <table class="data-table">
+        <thead>
           <tr>
-            <td>
-              <a class="text-link" href="{% url 'loan_migration_detail' batch.pk %}">{{ batch.filename }}</a>
-            </td>
-            <td>{{ batch.created_at }}</td>
-            <td>{{ batch.rows|length }} / {{ batch.errors|length }}</td>
-            <td>{{ batch.imported_count }}</td>
+            <th>File</th>
+            <th>Uploaded</th>
+            <th>Rows / errors</th>
+            <th>Imported</th>
           </tr>
-        {% empty %}
-          <tr>
-            <td colspan="4">No imports yet.</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {% for batch in batches %}
+            <tr>
+              <td>
+                <a class="text-link" href="{% url 'loan_migration_detail' batch.pk %}">{{ batch.filename }}</a>
+              </td>
+              <td>{{ batch.created_at }}</td>
+              <td>{{ batch.rows|length }} / {{ batch.errors|length }}</td>
+              <td>{{ batch.imported_count }}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="4">No imports yet.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 {% endblock %}

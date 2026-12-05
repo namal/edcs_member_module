@@ -14,7 +14,11 @@
     {% elif section == 'fix_deposit_policies' %}
       Fix Deposit rules
     {% else %}
-      {% if section == 'districts' %}branches{% else %}{{ section }}{% endif %}
+      {% if section == 'districts' %}
+        branches
+      {% else %}
+        {{ section }}
+      {% endif %}
     {% endif %}
   </a>
   <div class="mb-7">
@@ -85,7 +89,7 @@
       </label>
       {% for error in form.is_active.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
     </div>
-    <div class="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/50 px-6 py-5">
+    <div class="form-actions justify-end border-t border-slate-100 bg-slate-50/50 px-4 py-5 sm:px-6">
       <a href="{% if can_view_list %}{% url back %}{% else %}{% url 'dashboard' %}{% endif %}"
          class="btn btn-secondary">Cancel</a>
       <button class="btn btn-primary" data-submit-label="Saving…">
@@ -96,7 +100,7 @@
       </button>
     </div>
   </form>
-  <div class="rounded-xl border border-brand-100 bg-brand-50 p-6">
+  {% comment %} <div class="rounded-xl border border-brand-100 bg-brand-50 p-6">
     <span class="stat-icon mb-4 h-9 w-9 bg-white text-brand-600">
       <svg class="icon">
         <use href="#i-info" />
@@ -125,7 +129,7 @@
     <p class="mt-4 text-xs leading-6 text-brand-700">
       Records with linked offices or members are protected from deletion. You can mark them inactive at any time.
     </p>
-  </div>
+  </div> {% endcomment %}
 </div>
 {{ district_provinces|json_script:'district-provinces' }}
 {{ district_province_short_names|json_script:'district-province-short-names' }}

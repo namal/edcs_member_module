@@ -179,7 +179,7 @@
           </div>
         </section>
         {% if not entry and not correction %}</div>{% endif %}
-      <div class="flex justify-end gap-3" data-entry-actions>
+      <div class="form-actions justify-end" data-entry-actions>
         <a class="btn btn-secondary"
            data-entry-close
            href="{% if perms.members.view_paymenttransaction %}{{ back_url }}{% else %}{% url 'dashboard' %}{% endif %}">Cancel</a>

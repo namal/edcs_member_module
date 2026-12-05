@@ -1,4 +1,6 @@
-"""Permission-filtered sidebar categories. Empty parents are never rendered."""
+"""Permission-filtered workspace navigation and page breadcrumbs."""
+
+from django.urls import reverse
 
 GROUPS = (
     (
@@ -169,3 +171,55 @@ def sidebar_groups(user, modules):
                 )
             )
     return result
+
+
+def page_breadcrumbs(request, section, title, groups):
+    """Use the sidebar's authorised destinations for breadcrumb parent links."""
+    if not request or not request.user.is_authenticated or not (section or title):
+        return []
+    if section == "dashboard":
+        return [{"label": "Overview", "url": None}]
+
+    crumbs = [{"label": "Overview", "url": reverse("dashboard")}]
+    group = next((group for group in groups if section in group["sections"]), None)
+    item = (
+        next(
+            (child for child in group["children"] if child["section"] == section),
+            None,
+        )
+        if group
+        else None
+    )
+
+    if group:
+        # Administration has a landing page; the other sidebar categories do not.
+        landing = (
+            next(
+                (
+                    child
+                    for child in group["children"]
+                    if child["section"] == group["key"]
+                ),
+                None,
+            )
+            if group["key"] == "administration"
+            else None
+        )
+        group_url = reverse(landing["url"]) if landing else None
+        if group_url != request.path_info and group["label"] != title:
+            crumbs.append({"label": group["label"], "url": group_url})
+    elif section == "account":
+        crumbs.append({"label": "My account", "url": None})
+
+    if item:
+        parent_url = reverse(item["url"])
+        if parent_url != request.path_info:
+            crumbs.append({"label": item["label"], "url": parent_url})
+
+    crumbs.append(
+        {
+            "label": title or (item["label"] if item else "Current page"),
+            "url": None,
+        }
+    )
+    return crumbs

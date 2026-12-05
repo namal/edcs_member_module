@@ -25,10 +25,10 @@
         <input id="user-search"
                name="q"
                value="{{ request.GET.q }}"
-               class="field-input max-w-64"
+               class="field-input sm:max-w-64"
                placeholder="Search name or email">
         <label class="sr-only" for="user-status">Account status</label>
-        <select name="status" id="user-status" class="field-input w-auto">
+        <select name="status" id="user-status" class="field-input w-full sm:w-auto">
           <option value="">All statuses</option>
           <option value="active"
                   {% if request.GET.status == 'active' %}selected{% endif %}>Active</option>

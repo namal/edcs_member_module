@@ -36,7 +36,7 @@
         Total monthly deposit: LKR <output id="monthly-plan-total">{{ form.instance.monthly_total|floatformat:'2g' }}</output>
       </p>
     </section>
-    <div class="flex gap-3">
+    <div class="form-actions">
       <button class="btn btn-primary" data-submit-label="Saving…">Save template</button>
       {% if perms.members.view_paymentplantemplate %}
         <a class="btn btn-secondary"

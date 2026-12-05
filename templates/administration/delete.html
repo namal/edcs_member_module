@@ -12,7 +12,7 @@
     <p class="mt-4 text-sm leading-7 text-slate-600">
       You are deleting <strong class="text-slate-900">{{ object }}</strong>. {{ explanation }} This action cannot be undone.
     </p>
-    <form method="post" class="mt-7 flex flex-wrap gap-3">
+    <form method="post" class="form-actions mt-7">
       {% csrf_token %}
       <button class="btn btn-danger">Confirm deletion</button>
       <a href="{% url back %}" class="btn btn-secondary">Keep {{ object }}</a>

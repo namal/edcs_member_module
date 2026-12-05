@@ -61,7 +61,7 @@
       {% endfor %}
     </div>
   </section>
-  <div class="flex justify-end gap-3">
+  <div class="form-actions justify-end">
     <a class="btn btn-secondary"
        href="{% if perms.members.view_childdeposit %}{% url 'child_deposit_detail' deposit.pk %}{% else %}{% url 'dashboard' %}{% endif %}">Cancel</a>
     <button class="btn btn-primary"

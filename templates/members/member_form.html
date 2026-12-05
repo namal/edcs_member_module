@@ -93,7 +93,7 @@
         data-location-url="{% url 'location_options' %}"
         data-today="{{ today|date:'Y-m-d' }}">
     {% csrf_token %}
-    <div class="grid gap-6 xl:grid-cols-[1fr_260px]">
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_260px]">
       <div class="min-w-0">
         <section class="form-section">
           <div class="flex items-center gap-3">
@@ -183,7 +183,7 @@
             </svg>
             Check the details before saving.
           </p>
-          <div class="flex gap-2">
+          <div class="form-actions justify-end">
             <a href="{% if migration_record %}{% url 'member_migration_list' %}{% elif perms.members.view_member %}{% if member %}{% url 'member_detail' member.pk %}{% else %}{% url 'member_list' %}{% endif %}{% else %}{% url 'dashboard' %}{% endif %}"
                class="btn btn-secondary">Cancel</a>
             {% if migration_record %}
@@ -211,7 +211,7 @@
           </div>
         </div>
       </div>
-      <div class="hidden xl:block">
+      {% comment %} <div class="hidden xl:block">
         <div class="sticky top-6 rounded-xl border border-brand-100 bg-brand-50 p-5">
           <span class="stat-icon mb-4 h-9 w-9 bg-white text-brand-600">
             <svg class="icon">
@@ -236,7 +236,7 @@
             </a>
           {% endif %}
         </div>
-      </div>
+      </div> {% endcomment %}
     </div>
   </form>
   {{ district_provinces|json_script:'district-provinces' }}

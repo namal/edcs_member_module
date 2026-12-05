@@ -24,7 +24,7 @@
         The balance comes from the member's opening balance and saved credits minus withdrawals for the linked subaccount. Enter the actual start of the current withdrawal cycle; registration does not create or duplicate a deposit amount.
       </p>
     </section>
-    <div class="flex justify-end gap-3">
+    <div class="form-actions justify-end">
       <a class="btn btn-secondary"
          href="{% if perms.members.view_fixdepositaccount %}{% url 'fix_deposit_list' %}{% else %}{% url 'dashboard' %}{% endif %}">Cancel</a>
       <button class="btn btn-primary" data-submit-label="Saving…">Save account</button>

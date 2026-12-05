@@ -7,7 +7,7 @@
     <p class="muted mt-3">
       Debit LKR {{ entry.debit|floatformat:'2g' }} · Credit LKR {{ entry.credit|floatformat:'2g' }}. Deleting this entry changes the deposit's balance.
     </p>
-    <form method="post" class="mt-7 flex justify-end gap-3">
+    <form method="post" class="form-actions mt-7 justify-end">
       {% csrf_token %}<a class="btn btn-secondary"
    href="{% if perms.members.view_childdeposit %}{% url 'child_deposit_detail' entry.deposit_id %}{% else %}{% url 'dashboard' %}{% endif %}">Cancel</a>
       <button class="btn btn-danger">Delete entry</button>

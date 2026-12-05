@@ -155,7 +155,7 @@
           Decision remarks / rejection reason<textarea name="reason" class="field-input"></textarea>
         </label>
       </div>
-      <div class="flex gap-3 mt-4">
+      <div class="form-actions mt-4">
         <button class="btn btn-primary" name="action" value="approve">Approve loan</button>
         <button class="btn btn-secondary" name="action" value="reject">Return for correction</button>
       </div>
@@ -227,7 +227,7 @@
           <input class="field-check" type="checkbox" name="confirmed" required>
           Payment was actually received and reconciled.
         </label>
-        <div class="flex gap-3 mt-4">
+        <div class="form-actions mt-4">
           <button class="btn btn-primary" name="action" value="repay">Post repayment</button>
           <button class="btn btn-secondary" name="action" value="settle">Post full early settlement</button>
         </div>
@@ -318,7 +318,7 @@
         <label>
           Reason<textarea class="field-input" name="reason" required></textarea>
         </label>
-        <div class="flex gap-3 mt-4">
+        <div class="form-actions mt-4">
           {% if loan.status == 'draft' or loan.status == 'pending' or loan.status == 'approved' %}
             <button class="btn btn-secondary" name="action" value="cancel">Cancel undisbursed request</button>
             {% if loan.status != 'draft' %}
@@ -391,7 +391,7 @@
           <label>
             Decision remarks / rejection reason<textarea class="field-input" name="reason"></textarea>
           </label>
-          <div class="flex gap-3 mt-4">
+          <div class="form-actions mt-4">
             <button class="btn btn-primary" name="action" value="approve_amendment">Approve rescheduling</button>
             <button class="btn btn-secondary" name="action" value="reject_amendment">Reject rescheduling</button>
           </div>
@@ -444,25 +444,27 @@
     <div class="card-heading">
       <h2 class="section-title">Approval and financial audit trail</h2>
     </div>
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>When / user</th>
-          <th>Action</th>
-          <th>Previous → updated status</th>
-          <th>Decision date / remarks</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for decision in decisions %}
+    <div class="overflow-x-auto">
+      <table class="data-table">
+        <thead>
           <tr>
-            <td>{{ decision.occurred_at }} · {{ decision.actor }}</td>
-            <td>{{ decision.action }} · Level {{ decision.step }}</td>
-            <td>{{ decision.previous_status }} → {{ decision.updated_status }}</td>
-            <td>{{ decision.approval_date|default:'—' }} · {{ decision.reason }}</td>
+            <th>When / user</th>
+            <th>Action</th>
+            <th>Previous → updated status</th>
+            <th>Decision date / remarks</th>
           </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {% for decision in decisions %}
+            <tr>
+              <td>{{ decision.occurred_at }} · {{ decision.actor }}</td>
+              <td>{{ decision.action }} · Level {{ decision.step }}</td>
+              <td>{{ decision.previous_status }} → {{ decision.updated_status }}</td>
+              <td>{{ decision.approval_date|default:'—' }} · {{ decision.reason }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </section>
 {% endblock %}

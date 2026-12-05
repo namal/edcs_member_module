@@ -7,7 +7,7 @@
     <p class="muted mt-3">
       This removes the agreement and its monthly amounts. The member remains registered and can receive a new payment plan.
     </p>
-    <form method="post" class="mt-6 flex justify-end gap-3">
+    <form method="post" class="form-actions mt-6 justify-end">
       {% csrf_token %}
       <a class="btn btn-secondary"
          href="{% if perms.members.view_paymentplan %}{% url 'payment_plan_detail' plan.pk %}{% else %}{% url 'dashboard' %}{% endif %}">Cancel</a>
