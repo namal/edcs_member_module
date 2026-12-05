@@ -22,6 +22,29 @@ SENSITIVE = {
 }
 VOLATILE = {"updated_at", "last_login"}
 MODULES = {
+    **{
+        name: ("salarydeductionreport", "Monthly salary deduction reports")
+        for name in (
+            "salarydeductionreport",
+            "salarydeductionreportline",
+            "salaryloaninstruction",
+            "salaryotherinstruction",
+            "salaryreportsubmission",
+            "salarydeductiontype",
+            "membersalarydeduction",
+        )
+    },
+    **{
+        name: ("loanaccount", "Member loans")
+        for name in (
+            "loanaccount",
+            "loaninstalment",
+            "loanapprovaldecision",
+            "loanamendment",
+        )
+    },
+    "loanallocation": ("loanrepayment", "Loan receipts"),
+    "loandeductionline": ("loandeductionbatch", "Monthly loan deductions"),
     "boardapproval": ("boardapproval", "Board approvals"),
     "boardapprovalmember": ("boardapproval", "Board approvals"),
     "memberstatusrequest": ("memberstatusrequest", "Membership status"),

@@ -171,7 +171,11 @@ def location_context(form):
             user=form.user,
             receiving=getattr(form, "ledger_receiving_locations", False),
         ),
-        "ledger_officers": officer_options() if provinces else [],
+        "ledger_officers": (
+            officer_options()
+            if provinces and "maintenance_officer" in form.fields
+            else []
+        ),
     }
 
 
@@ -1097,7 +1101,7 @@ def extra_master_delete(request, kind, pk):
 
 
 @login_required
-def department_member_report(request):
+def department_member_report(request, report_section="members"):
     require_permission(request.user, Member, "view")
     members = filtered_members(request)
     groups = (
@@ -1161,7 +1165,7 @@ def department_member_report(request):
         request,
         "members/department_report.html",
         {
-            "section": "members",
+            "section": report_section,
             "title": "Members by department",
             "groups": groups,
             "departments": district_records(request.user, School),

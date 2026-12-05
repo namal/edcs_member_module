@@ -187,7 +187,6 @@ class DistrictAccessTests(TestCase):
         for data in (
             self.member_payload(1),
             self.member_payload(school=self.rows[1]["school"].pk),
-            self.member_payload(lager=self.rows[1]["lager"].pk),
         ):
             response = self.client.post(reverse("member_create"), data)
             self.assertEqual(response.status_code, 200)

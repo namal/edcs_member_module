@@ -12,9 +12,10 @@
       {% block title %}{{ title }}{% endblock %}
     · EDCS</title>
     <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
-    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}?v=edcs-19">
+    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}?v=edcs-21">
     <script src="{% static 'js/contribution-balances.js' %}?v=1" defer></script>
     <script src="{% static 'js/app.js' %}?v=29" defer></script>
+    <script src="{% static 'js/password-toggle.js' %}?v=2" defer></script>
     <script src="{% static 'js/debit-credit-entry.js' %}?v=2"
             data-entry-url="{% url 'payment_transaction_create' %}"
             defer></script>
@@ -55,203 +56,7 @@
           </p>
         </div>
       </div>
-      <nav class="space-y-1 px-4" aria-label="Main navigation">
-        <p class="nav-caption">Workspace</p>
-        <a class="nav-link {% if section == 'dashboard' %}active{% endif %}"
-           href="{% url 'dashboard' %}"
-           {% if section == 'dashboard' %}aria-current="page"{% endif %}>
-          <svg class="icon">
-            <use href="#i-grid" />
-          </svg>
-        Overview</a>
-        {% with module=workspace_modules.0 %}
-          {% if module.visible %}
-            <a class="nav-link {% if section == 'members' %}active{% endif %}"
-               href="{% url module.url %}"
-               {% if section == 'members' %}aria-current="page"{% endif %}>
-              <svg class="icon">
-                <use href="#i-users" />
-              </svg>
-              {% if module.view %}
-                Member directory
-              {% else %}
-                Register member
-              {% endif %}
-            </a>
-          {% endif %}
-        {% endwith %}
-        {% for module in ledger_modules %}
-          {% if module.visible and module.section != 'member_transfers' %}
-            <a class="nav-link {% if section == module.section %}active{% endif %}"
-               href="{% url module.url %}">
-              <svg class="icon">
-                <use href="#i-{{ module.icon }}" />
-              </svg>
-            {{ module.label }}</a>
-          {% endif %}
-        {% endfor %}
-        {% if payment_module.visible %}
-          <a class="nav-link {% if section == 'payment_plans' %}active{% endif %}"
-             href="{% url payment_module.url %}"
-             {% if section == 'payment_plans' %}aria-current="page"{% endif %}>
-            <svg class="icon">
-              <use href="#i-wallet" />
-            </svg>
-            Payment Plan
-          </a>
-        {% endif %}
-        {% if transaction_module.visible %}
-          {% if transaction_module.view %}
-            <a class="nav-link {% if section == 'member_balance' %}active{% endif %}"
-               href="{% url 'member_balance' %}"
-               {% if section == 'member_balance' %}aria-current="page"{% endif %}>
-              <svg class="icon">
-                <use href="#i-wallet" />
-              </svg>
-              Member Balance
-            </a>
-          {% endif %}
-          <a class="nav-link {% if section == 'payment_transactions' %}active{% endif %}"
-             href="{% url transaction_module.url %}"
-             {% if section == 'payment_transactions' %}aria-current="page"{% endif %}>
-            <svg class="icon">
-              <use href="#i-wallet" />
-            </svg>
-            Debit / Credit
-          </a>
-        {% endif %}
-        {% if interest_module.visible %}
-          <a class="nav-link {% if section == 'deposit_interest' %}active{% endif %}"
-             href="{% url interest_module.url %}"
-             {% if section == 'deposit_interest' %}aria-current="page"{% endif %}>
-            <svg class="icon">
-              <use href="#i-wallet" />
-            </svg>
-            Quarterly Interest
-          </a>
-        {% endif %}
-        {% if opening_balance_module.visible %}
-          <a class="nav-link {% if section == 'opening_balances' %}active{% endif %}"
-             href="{% url opening_balance_module.url %}"
-             {% if section == 'opening_balances' %}aria-current="page"{% endif %}>
-            <svg class="icon">
-              <use href="#i-wallet" />
-            </svg>
-            Opening Balances
-          </a>
-        {% endif %}
-        {% if fix_deposit_module.visible %}
-          <a class="nav-link {% if section == 'fix_deposits' %}active{% endif %}"
-             href="{% url fix_deposit_module.url %}"
-             {% if section == 'fix_deposits' %}aria-current="page"{% endif %}>
-            <svg class="icon">
-              <use href="#i-wallet" />
-            </svg>
-            Fix Deposit Loans &amp; Withdrawals
-          </a>
-        {% endif %}
-        {% for module in child_modules %}
-          {% if module.visible %}
-            <a class="nav-link {% if section == module.section %}active{% endif %}"
-               href="{% url module.url %}"
-               {% if section == module.section %}aria-current="page"{% endif %}>
-              <svg class="icon">
-                <use href="#i-{{ module.icon }}" />
-              </svg>
-              {{ module.label }}
-            </a>
-          {% endif %}
-        {% endfor %}
-        {% for module in ledger_modules %}
-          {% if module.visible and module.section == 'member_transfers' %}
-            <a class="nav-link {% if section == module.section %}active{% endif %}"
-               href="{% url module.url %}"
-               {% if section == module.section %}aria-current="page"{% endif %}>
-              <svg class="icon">
-                <use href="#i-{{ module.icon }}" />
-              </svg>
-              {{ module.label }}
-            </a>
-          {% endif %}
-        {% endfor %}
-        {% if has_master_access %}
-          <p class="nav-caption mt-7">Master data</p>
-          {% for module in master_modules %}
-            {% if module.visible %}
-              <a class="nav-link {% if section == module.section %}active{% endif %}"
-                 href="{% url module.url %}"
-                 {% if section == module.section %}aria-current="page"{% endif %}>
-                <svg class="icon">
-                  <use href="#i-{{ module.icon }}" />
-                </svg>
-                {% if not module.view %}Add{% endif %}
-              {{ module.label }}</a>
-            {% endif %}
-          {% endfor %}
-        {% endif %}
-        {% if request.user.is_authenticated %}
-          <p class="nav-caption mt-7">Administration</p>
-          {% if perms.members.view_auditlog %}
-            <a class="nav-link {% if section == 'audit_logs' %}active{% endif %}"
-               href="{% url 'audit_log_list' %}"
-               {% if section == 'audit_logs' %}aria-current="page"{% endif %}>
-              <svg class="icon">
-                <use href="#i-shield" />
-              </svg>
-            Audit Logs</a>
-          {% endif %}
-          {% if perms.members.view_member %}
-            <a class="nav-link {% if section == 'member_audit' %}active{% endif %}"
-               href="{% url 'member_audit' %}"
-               {% if section == 'member_audit' %}aria-current="page"{% endif %}>
-              <svg class="icon">
-                <use href="#i-users" />
-              </svg>
-            Member audit history</a>
-          {% endif %}
-          {% if request.user.is_superuser %}
-            <a class="nav-link {% if section == 'financial_year_closing' %}active{% endif %}"
-               href="{% url 'financial_year_closing_list' %}"
-               {% if section == 'financial_year_closing' %}aria-current="page"{% endif %}>
-              <svg class="icon">
-                <use href="#i-wallet" />
-              </svg>
-              Year-end closing
-            </a>
-            <a class="nav-link {% if section == 'administration' %}active{% endif %}"
-               href="{% url 'administration' %}"
-               {% if section == 'administration' %}aria-current="page"{% endif %}>
-              <svg class="icon">
-                <use href="#i-grid" />
-              </svg>
-            Control center<span class="ml-auto h-1.5 w-1.5 rounded-full bg-accent-500"></span></a>
-            <a class="nav-link {% if section == 'csv_imports' %}active{% endif %}"
-               href="{% url 'csv_import_list' %}"
-               {% if section == 'csv_imports' %}aria-current="page"{% endif %}>
-              <svg class="icon">
-                <use href="#i-grid" />
-              </svg>
-              CSV imports
-            </a>
-            <a class="nav-link {% if section == 'users' %}active{% endif %}"
-               href="{% url 'access_users' %}"
-               {% if section == 'users' %}aria-current="page"{% endif %}>
-              <svg class="icon">
-                <use href="#i-users" />
-              </svg>
-            Users & access</a>
-            <a class="nav-link {% if section == 'roles' %}active{% endif %}"
-               href="{% url 'access_roles' %}"
-               {% if section == 'roles' %}aria-current="page"{% endif %}>
-              <svg class="icon">
-                <use href="#i-shield" />
-              </svg>
-            Roles & permissions</a>
-          {% endif %}
-
-
-        {% endif %}
-      </nav>
+      {% include 'components/sidebar_navigation.html' %}
       <div class="mt-auto px-5 pt-8">
         <div class="rounded-xl border border-white/10 bg-white/5 p-4">
           <svg class="icon mb-2 h-4 w-4 text-accent-500">
@@ -275,6 +80,8 @@
                 Workspace user
               {% endif %}
             </p>
+            <a href="{% url 'password_change' %}"
+               class="mt-2 block text-xs text-white hover:underline">Change password</a>
           </div>
           <form action="{% url 'logout' %}" method="post">
             {% csrf_token %}
@@ -354,10 +161,10 @@
              role="status">
             No branches are assigned to your account. Ask an administrator to assign branches before working with branch records.
           </p>
-        {% elif section != 'board_approvals' and request.user.is_authenticated and not request.user.is_superuser and uses_member_records and not has_ledger_access %}
+        {% elif section != 'board_approvals' and request.user.is_authenticated and not request.user.is_superuser and section != 'members' and section != 'member_ledgers' and uses_member_records and not has_ledger_access %}
           <p class="alert border-accent-100 bg-accent-50 text-accent-700"
              role="status">
-            Your account has no assigned ledger with a valid EPF number. Ask an Administrator to assign a ledger before accessing member and deposit records.
+            Your account has no assigned ledger with a valid EPF number. Ask an Administrator to assign a ledger before accessing member and financial records.
           </p>
         {% endif %}
         {% block content %}{% endblock %}

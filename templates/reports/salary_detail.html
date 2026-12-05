@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  <p class="eyebrow mb-2">Reports / Monthly Salary Deduction Report</p>
+  <h1 class="page-title">{{ report.reference }}</h1>
+  <p class="muted mt-3 mb-6">
+    {{ report.office_snapshot.name }} · {{ report.month|date:'F Y' }} · {{ report.get_status_display }}
+  </p>
+  {% include 'reports/salary_nav.html' %}
+  <div class="flex flex-wrap gap-3 mb-6">
+    <a class="btn btn-secondary"
+       href="{% url 'salary_deduction_report_export' report.pk 'preview' %}"
+       target="_blank"
+       rel="noopener">Preview / Print Report</a><a class="btn btn-secondary"
+   href="{% url 'salary_deduction_report_export' report.pk 'pdf' %}">Download PDF</a><a class="btn btn-secondary"
+   href="{% url 'salary_deduction_report_export' report.pk 'xlsx' %}">Export Excel</a><a class="btn btn-secondary"
+   href="{% url 'salary_deduction_report_export' report.pk 'csv' %}">Export CSV</a>
+  </div>
+  {% if report.status == 'draft' %}
+    {% if perms.members.add_salarydeductionreport %}
+      <p class="mb-5">
+        <a class="btn btn-secondary"
+           href="{% url 'salary_deduction_report_create' %}?{{ regenerate_query }}">Generate updated preview</a>
+      </p>
+    {% endif %}
+    <p class="alert mb-5">
+      Draft for verification. Review the breakdown and Computer Numbers before finalising. Draft exports are marked accordingly.
+    </p>
+  {% endif %}
+  {% for error in report.validation_errors %}<p class="alert message-error">{{ error.message }}</p>{% endfor %}
+  {% if report.excluded_count %}
+    <p class="muted mb-5">
+      {{ report.excluded_count }} member(s) already included in a finalised report for this month were excluded.
+    </p>
+  {% endif %}
+  <section class="card mb-6">
+    <div class="card-heading">
+      <h2 class="section-title">Internal deduction breakdown</h2>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Computer No.</th>
+            <th>Member name</th>
+            <th>Account contributions</th>
+            <th>Loan deductions</th>
+            <th>Other deductions</th>
+            <th>Total deduction (Rs.)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for line in lines %}
+            <tr>
+              <td>{{ line.member_snapshot.computer_no|default:'Missing — required' }}</td>
+              <td>
+                {{ line.member_snapshot.name }}
+                <p class="field-help">
+                  {{ line.member_snapshot.member_no }} · {{ line.member_snapshot.department }} · {{ line.member_snapshot.ledger }}
+                </p>
+              </td>
+              <td>{{ line.contributions|floatformat:'2g' }}</td>
+              <td>{{ line.loans|floatformat:'2g' }}</td>
+              <td>{{ line.additional|floatformat:'2g' }}</td>
+              <td>{{ line.total|floatformat:'2g' }}</td>
+            </tr>
+          {% endfor %}
+          <tr>
+            <th colspan="2">Total · {{ report.total_members }} members</th>
+            <th>{{ report.total_contributions|floatformat:'2g' }}</th>
+            <th>{{ report.total_loans|floatformat:'2g' }}</th>
+            <th>{{ report.total_additional|floatformat:'2g' }}</th>
+            <th>{{ report.grand_total|floatformat:'2g' }}</th>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% for line in lines %}
+    <details class="card mb-4">
+      <summary class="card-heading">
+        {{ line.member_snapshot.computer_no|default:'Missing Computer Number' }} · {{ line.member_snapshot.name }} · Source deductions
+      </summary>
+      <div class="p-6">
+        <div class="form-grid">
+          <div>
+            <h3 class="section-title mb-3">Member account contributions</h3>
+            {% for item in line.breakdown.accounts %}
+              <p>{{ item.name }}: Rs. {{ item.amount }}</p>
+            {% empty %}
+              <p>No member contribution plan amounts.</p>
+            {% endfor %}
+          </div>
+          <div>
+            <h3 class="section-title mb-3">Loan repayments</h3>
+            {% for item in line.breakdown.loans %}
+              <p>{{ item.reference }} · {{ item.product }} · {{ item.due_date }}</p>
+              <p class="field-help mb-2">
+                Principal {{ item.principal }} / interest {{ item.interest }} / recoveries {{ item.charges }} · Total {{ item.amount }}
+              </p>
+            {% empty %}
+              <p>No applicable monthly loan instalments.</p>
+            {% endfor %}
+          </div>
+          <div>
+            <h3 class="section-title mb-3">Additional deductions</h3>
+            {% for item in line.breakdown.other %}
+              <p>
+                {{ item.name }}: Rs. {{ item.amount }} ·
+                {% if item.frequency == 'one_time' %}
+                  One time
+                {% else %}
+                  Recurring monthly
+                {% endif %}
+              </p>
+            {% empty %}
+              <p>No additional deductions.</p>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </details>
+  {% endfor %}
+  {% if report.status == 'draft' and perms.members.finalise_salarydeductionreport %}
+    <form method="post"
+          action="{% url 'salary_deduction_report_finalise' report.pk %}"
+          class="form-section mt-6"
+          id="salary-report-finalise">
+      {% csrf_token %}{{ form.review_signature }}
+      <h2 class="section-title mb-4">Finalise the reviewed zonal sheet</h2>
+      <div class="form-grid">
+        {% include 'components/field.html' with field=form.checked_by %}
+        {% include 'components/field.html' with field=form.authorised_by %}
+      </div>
+      <label class="flex gap-3 mt-5">
+        {{ form.reviewed }}<span>{{ form.reviewed.label }}</span>
+      </label>
+      <button class="btn btn-primary mt-5"
+              {% if report.validation_errors %}disabled{% endif %}>Finalise Report</button>
+    </form>
+  {% endif %}
+  {% if report.status != 'draft' and perms.members.submit_salarydeductionreport %}
+    <form method="post"
+          action="{% url 'salary_deduction_report_submit' report.pk %}"
+          class="form-section mt-6"
+          id="salary-report-submit">
+      {% csrf_token %}{{ submission_form.operation_key }}
+      <h2 class="section-title mb-4">Submit this zonal sheet</h2>
+      <p class="muted mb-4">Zonal office email from master data: {{ report.zonal_office.email|default:'Not configured' }}</p>
+      {% include 'components/field.html' with field=submission_form.method %}
+      <label class="flex gap-3 mt-5">
+        {{ submission_form.confirmed }}<span>{{ submission_form.confirmed.label }}</span>
+      </label>
+      <button class="btn btn-primary mt-5">Submit / Send via Email</button>
+    </form>
+  {% endif %}
+  <section class="card mt-6 overflow-x-auto">
+    <div class="card-heading">
+      <h2 class="section-title">Generation and submission history</h2>
+    </div>
+    <div class="p-6">
+      <p>Prepared by {{ report.prepared_by }} · {{ report.generated_at }}</p>
+      {% if report.finalised_at %}<p>Finalised by {{ report.finalised_by }} · {{ report.finalised_at }}</p>{% endif %}
+      {% if report.submitted_at %}<p>Submitted: {{ report.submitted_at }}</p>{% endif %}
+    </div>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Method / recipient</th>
+          <th>Requested by / time</th>
+          <th>Completed</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for submission in submissions %}
+          <tr>
+            <td>{{ submission.get_method_display }} · {{ submission.recipient|default:'Physical / external submission' }}</td>
+            <td>{{ submission.created_by }} · {{ submission.created_at }}</td>
+            <td>{{ submission.completed_at|default:'—' }}</td>
+            <td>
+              {{ submission.get_status_display }}
+              <p class="field-help">{{ submission.error }}</p>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="4">No submissions recorded.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <p class="field-help mt-5">
+    Generating, exporting or submitting this report creates no deposit credits, loan repayments, receipts or ledger entries. Process actual received and reconciled contributions separately.
+  </p>
+{% endblock %}

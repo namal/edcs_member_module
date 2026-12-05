@@ -1,5 +1,7 @@
 from django.urls import path
 from . import (
+    salary_report_views,
+    loan_views,
     balance_views,
     board_views,
     status_views,
@@ -49,6 +51,11 @@ urlpatterns = [
     ),
     path(
         "board-approvals/", board_views.board_approval_list, name="board_approval_list"
+    ),
+    path(
+        "board-approvals/applicants/print/",
+        board_views.board_applicants_report,
+        name="board_applicants_report",
     ),
     path(
         "board-approvals/new/",
@@ -577,3 +584,169 @@ for kind, prefix in [
             name=f"{prefix}_delete",
         ),
     ]
+
+urlpatterns += [
+    path("loan-master/", loan_views.loan_master_list, name="loan_master_list"),
+    path("loan-master/new/", loan_views.loan_master_form, name="loan_master_create"),
+    path(
+        "loan-master/<int:pk>/edit/",
+        loan_views.loan_master_form,
+        name="loan_master_edit",
+    ),
+    path("loans/", loan_views.loan_account_list, name="loan_account_list"),
+    path("loans/new/", loan_views.loan_account_create, name="loan_account_create"),
+    path("loans/<int:pk>/", loan_views.loan_account_detail, name="loan_account_detail"),
+    path("loans/<int:pk>/action/", loan_views.loan_action, name="loan_action"),
+    path("loan-receipts/", loan_views.loan_repayment_list, name="loan_repayment_list"),
+    path(
+        "loan-receipts/new/",
+        loan_views.loan_repayment_create,
+        name="loan_repayment_create",
+    ),
+    path("loan-migration/", loan_views.loan_migration_list, name="loan_migration_list"),
+    path(
+        "loan-migration/new/",
+        loan_views.loan_migration_create,
+        name="loan_migration_create",
+    ),
+    path(
+        "loan-migration/upload/",
+        loan_views.loan_migration_upload,
+        name="loan_migration_upload",
+    ),
+    path(
+        "loan-migration/template/",
+        loan_views.loan_migration_template,
+        name="loan_migration_template",
+    ),
+    path(
+        "loan-migration/<int:pk>/",
+        loan_views.loan_migration_detail,
+        name="loan_migration_detail",
+    ),
+    path(
+        "loan-deductions/", loan_views.loan_deduction_list, name="loan_deduction_list"
+    ),
+    path(
+        "loan-deductions/new/",
+        loan_views.loan_deduction_create,
+        name="loan_deduction_create",
+    ),
+    path(
+        "loan-deductions/<int:pk>/",
+        loan_views.loan_deduction_detail,
+        name="loan_deduction_detail",
+    ),
+    path("api/loan-calculation/", loan_views.loan_calculate, name="loan_calculate"),
+]
+
+urlpatterns += [
+    path(
+        "loans/<int:pk>/edit/", loan_views.loan_account_edit, name="loan_account_edit"
+    ),
+]
+for loan_path, loan_prefix in [
+    ("loan-master", "loan_master"),
+    ("loans", "loan_account"),
+    ("loan-receipts", "loan_repayment"),
+    ("loan-migration", "loan_migration"),
+    ("loan-deductions", "loan_deduction"),
+]:
+    for operation in (
+        ["delete"]
+        if loan_prefix in ("loan_master", "loan_account")
+        else ["edit", "delete"]
+    ):
+        urlpatterns.append(
+            path(
+                f"{loan_path}/<int:pk>/{operation}/",
+                loan_views.loan_history_readonly,
+                name=f"{loan_prefix}_{operation}",
+            )
+        )
+
+urlpatterns += [
+    path(
+        "reports/members/",
+        views.department_member_report,
+        {"report_section": "member_reports"},
+        name="reports_members",
+    ),
+    path(
+        "reports/deposits/",
+        transaction_views.payment_transaction_report,
+        {"report_section": "deposit_reports"},
+        name="reports_deposits",
+    ),
+    path(
+        "reports/loans/",
+        loan_views.loan_account_list,
+        {"report_section": "loan_reports"},
+        name="reports_loans",
+    ),
+    path(
+        "reports/salary-deductions/",
+        salary_report_views.salary_deduction_report_list,
+        name="salary_deduction_report_list",
+    ),
+    path(
+        "reports/salary-deductions/new/",
+        salary_report_views.salary_deduction_report_create,
+        name="salary_deduction_report_create",
+    ),
+    path(
+        "reports/salary-deductions/<int:pk>/",
+        salary_report_views.salary_deduction_report_detail,
+        name="salary_deduction_report_detail",
+    ),
+    path(
+        "reports/salary-deductions/<int:pk>/finalise/",
+        salary_report_views.salary_deduction_report_finalise,
+        name="salary_deduction_report_finalise",
+    ),
+    path(
+        "reports/salary-deductions/<int:pk>/submit/",
+        salary_report_views.salary_deduction_report_submit,
+        name="salary_deduction_report_submit",
+    ),
+    path(
+        "reports/salary-deductions/<int:pk>/export/<str:kind>/",
+        salary_report_views.salary_deduction_report_export,
+        name="salary_deduction_report_export",
+    ),
+    path(
+        "reports/salary-deductions/<int:pk>/edit/",
+        salary_report_views.salary_deduction_report_edit,
+        name="salary_deduction_report_edit",
+    ),
+    path(
+        "reports/salary-deductions/<int:pk>/delete/",
+        salary_report_views.salary_deduction_report_edit,
+        name="salary_deduction_report_delete",
+    ),
+    path(
+        "reports/salary-deductions/additional/",
+        salary_report_views.salary_deduction_extra_list,
+        name="salary_deduction_extra_list",
+    ),
+    path(
+        "reports/salary-deductions/additional/new/",
+        salary_report_views.salary_deduction_extra_form,
+        name="salary_deduction_extra_create",
+    ),
+    path(
+        "reports/salary-deductions/additional/<int:pk>/",
+        salary_report_views.salary_deduction_extra_form,
+        name="salary_deduction_extra_edit",
+    ),
+    path(
+        "reports/salary-deductions/types/new/",
+        salary_report_views.salary_deduction_type_form,
+        name="salary_deduction_type_create",
+    ),
+    path(
+        "reports/salary-deductions/types/<int:pk>/",
+        salary_report_views.salary_deduction_type_form,
+        name="salary_deduction_type_edit",
+    ),
+]

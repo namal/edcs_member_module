@@ -1,4 +1,5 @@
 from .permissions import accessible_districts, assigned_lagers, module_access
+from .navigation import sidebar_groups
 
 
 def workspace_access(request):
@@ -23,10 +24,22 @@ def workspace_access(request):
             "fix_deposits",
             "deposit_interest",
             "audit_logs",
+            "loans",
+            "loan_receipts",
+            "loan_migration",
+            "loan_deductions",
+            "salary_deductions",
         )
     ]
     return {
         "workspace_modules": modules,
+        "sidebar_groups": sidebar_groups(request.user, modules),
+        "loan_modules": [
+            module
+            for module in modules
+            if module["section"]
+            in ("loans", "loan_receipts", "loan_migration", "loan_deductions")
+        ],
         "ledger_modules": [
             module
             for module in modules
@@ -58,6 +71,11 @@ def workspace_access(request):
                 "child_deposits",
                 "fix_deposits",
                 "deposit_interest",
+                "loans",
+                "loan_receipts",
+                "loan_migration",
+                "loan_deductions",
+                "salary_deductions",
             )
             and any(module[action] for action in ("view", "add", "change"))
             for module in modules

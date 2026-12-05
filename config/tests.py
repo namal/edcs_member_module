@@ -123,3 +123,138 @@ class SessionSecurityTests(TestCase):
     def test_configured_timeout_reaches_the_browser(self):
         response = self.client.get(reverse("administration"))
         self.assertEqual(response.context["session_policy"]["timeout"], 120)
+
+    def set_idle_age(self, seconds):
+        import time
+
+        session = self.client.session
+        session["idle_last_activity"] = time.time() - seconds
+        session.save()
+        return session.session_key, session["idle_last_activity"]
+
+    def test_expired_login_link_clears_idle_authentication_without_redirect_loop(self):
+        key, _ = self.set_idle_age(901)
+        for _ in range(3):
+            response = self.client.get(reverse("login"), {"expired": "1"})
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "Your session has expired.")
+            self.assertNotContains(response, "js/session.js")
+        self.assertFalse(Session.objects.filter(session_key=key).exists())
+        self.assertNotIn(SESSION_KEY, self.client.session)
+
+    def test_status_check_does_not_refresh_idle_deadline(self):
+        key, last = self.set_idle_age(600)
+        response = self.client.get(reverse("session_status"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["authenticated"])
+        self.assertGreater(response.json()["remaining"], 298)
+        self.assertLessEqual(response.json()["remaining"], 300)
+        self.assertEqual(
+            Session.objects.get(session_key=key).get_decoded()["idle_last_activity"],
+            last,
+        )
+        self.assertIn("no-store", response["Cache-Control"])
+
+    def test_server_idle_expiry_is_enforced_despite_a_live_database_session(self):
+        key, _ = self.set_idle_age(901)
+        self.assertGreater(
+            Session.objects.get(session_key=key).expire_date, timezone.now()
+        )
+        response = self.client.get(reverse("session_status"))
+        self.assertEqual(response.status_code, 401)
+        self.assertFalse(response.json()["authenticated"])
+        self.assertFalse(Session.objects.filter(session_key=key).exists())
+
+    def test_navigation_and_genuine_heartbeat_refresh_the_idle_timestamp(self):
+        key, last = self.set_idle_age(600)
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertGreater(
+            Session.objects.get(session_key=key).get_decoded()["idle_last_activity"],
+            last,
+        )
+        key, last = self.set_idle_age(600)
+        self.assertEqual(self.client.post(reverse("session_activity")).status_code, 204)
+        self.assertGreater(
+            Session.objects.get(session_key=key).get_decoded()["idle_last_activity"],
+            last,
+        )
+
+    def test_background_api_requests_do_not_extend_idle_timestamp(self):
+        key, last = self.set_idle_age(600)
+        response = self.client.get(
+            reverse("office_options"), HTTP_SEC_FETCH_MODE="cors"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            Session.objects.get(session_key=key).get_decoded()["idle_last_activity"],
+            last,
+        )
+
+    def test_manual_json_logout_deletes_session_and_returns_no_redirect(self):
+        policy = self.client.get(reverse("dashboard")).context["session_policy"]
+        key = self.client.session.session_key
+        response = self.client.post(
+            reverse("logout"),
+            HTTP_ACCEPT="application/json",
+            HTTP_X_SESSION_SCOPE=policy["scope"],
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Session.objects.filter(session_key=key).exists())
+        self.assertEqual(self.client.get(reverse("login")).status_code, 200)
+
+    def test_old_tab_cannot_refresh_or_logout_a_newer_login(self):
+        policy = self.client.get(reverse("dashboard")).context["session_policy"]
+        session = self.client.session
+        session["idle_scope"] = "new-login-scope"
+        session.save()
+        for route in ("session_activity", "logout"):
+            response = self.client.post(
+                reverse(route),
+                HTTP_ACCEPT="application/json",
+                HTTP_X_SESSION_SCOPE=policy["scope"],
+            )
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json()["scope"], "new-login-scope")
+            self.assertIn(SESSION_KEY, self.client.session)
+
+    def test_status_supplies_fresh_csrf_after_rotation_without_signing_out(self):
+        from django.middleware.csrf import _get_new_csrf_string
+
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        policy = client.get(reverse("dashboard")).context["session_policy"]
+        client.cookies[settings.CSRF_COOKIE_NAME] = _get_new_csrf_string()
+        self.assertEqual(
+            client.post(
+                reverse("session_activity"), HTTP_X_CSRFTOKEN=policy["csrfToken"]
+            ).status_code,
+            403,
+        )
+        response = client.get(reverse("session_status"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            client.post(
+                reverse("session_activity"),
+                HTTP_X_CSRFTOKEN=response.json()["csrfToken"],
+                HTTP_X_SESSION_SCOPE=policy["scope"],
+            ).status_code,
+            204,
+        )
+        self.assertIn(SESSION_KEY, client.session)
+
+    def test_expiry_policy_and_scope_are_reset_after_login(self):
+        first = self.client.get(reverse("dashboard")).context["session_policy"]["scope"]
+        self.client.post(reverse("logout"))
+        self.client.post(
+            reverse("login"),
+            {"username": self.user.username, "password": "test-session-password"},
+        )
+        second = self.client.get(reverse("dashboard")).context["session_policy"]
+        self.assertNotEqual(first, second["scope"])
+        self.assertGreater(second["remaining"], 895)
+
+    def test_expired_post_cannot_revive_server_idle_session(self):
+        self.set_idle_age(901)
+        self.assertEqual(self.client.post(reverse("session_activity")).status_code, 401)
+        self.assertNotIn(SESSION_KEY, self.client.session)

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>{{ report.reference }} · {{ report_title }}</title><style>
+@page {size:A4 portrait;margin:14mm 12mm 17mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt sans-serif;color:#475569}}
+*{box-sizing:border-box}body{color:#15202b;font:10pt "DejaVu Sans",sans-serif;margin:0}.sheet{max-width:800px;margin:25px auto}h1{font-size:14pt;line-height:1.45;margin:0;text-align:center}h2{font-size:13pt;text-align:center;margin:12px 0 22px}.recipient{line-height:1.6}.meta{width:100%;margin:16px 0;border:0}.meta td{border:0;padding:3px 0;font-size:9pt}.schedule{width:100%;border-collapse:collapse;font-size:9pt;table-layout:fixed}.schedule th,.schedule td{border:1px solid #a9b4c2;padding:7px 5px;vertical-align:top;overflow-wrap:anywhere}.schedule thead{display:table-header-group}.schedule th{background:#eef2f6;text-align:left}.schedule tr{break-inside:avoid}.amount{text-align:right;white-space:nowrap}.total{font-weight:bold;background:#f8fafc}.signatures{display:flex;gap:25px;margin-top:48px;break-inside:avoid}.signatures div{flex:1;text-align:center;border-top:1px solid #64748b;padding-top:8px;font-size:9pt}.draft{padding:10px;border:2px solid #b45309;color:#92400e;text-align:center;font-weight:bold;margin-bottom:18px}.toolbar{max-width:800px;margin:20px auto;padding:16px;background:#f1f5f9}.toolbar button,.toolbar a{display:inline-block;padding:10px 14px;background:white;border:1px solid #94a3b8;color:#15202b;text-decoration:none;border-radius:5px;cursor:pointer}.members{margin-top:12px;font-weight:bold}@media print{.toolbar{display:none}.sheet{margin:0;max-width:none}body{print-color-adjust:exact}} 
+    </style>
+  </head>
+  <body>
+    {% if not pdf %}
+      <div class="toolbar">
+        <button onclick="window.print()" type="button">Print Report</button>
+        <a href="{% url 'salary_deduction_report_export' report.pk 'pdf' %}">Download PDF</a><a href="{% url 'salary_deduction_report_detail' report.pk %}">Back to verification</a>
+      </div>
+    {% endif %}
+    <main class="sheet">
+      {% if report.status == 'draft' %}<p class="draft">DRAFT — NOT FINALISED</p>{% endif %}
+      <h1>{{ company }}</h1>
+      <h2>{{ report_title }}</h2>
+      <div class="recipient">
+        <strong>To:</strong>
+        <br>
+        Zonal Director of Education
+        <br>
+        {{ report.office_snapshot.name }}
+        <br>
+        {{ report.office_snapshot.address|linebreaksbr }}
+      </div>
+      <table class="meta">
+        <tr>
+          <td>
+            <strong>Deduction Month:</strong> {{ report.month|date:'F Y' }}
+          </td>
+          <td>
+            <strong>Reference Number:</strong> {{ report.reference }}
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <strong>Date:</strong> {{ report.generated_at|date:'d F Y' }}
+          </td>
+          <td></td>
+        </tr>
+      </table>
+      <table class="schedule">
+        <colgroup>
+          <col style="width:6%">
+          <col style="width:25%">
+          <col style="width:19%">
+          <col style="width:31%">
+          <col style="width:19%">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>No.</th>
+            <th>Department / School Name</th>
+            <th>Computer Number</th>
+            <th>Member Name</th>
+            <th>Deduction Amount (Rs.)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for line in lines %}
+            <tr>
+              <td>{{ forloop.counter }}</td>
+              <td>{{ line.member_snapshot.department|default:'—' }}</td>
+              <td>{{ line.member_snapshot.computer_no|default:'MISSING' }}</td>
+              <td>{{ line.member_snapshot.name }}</td>
+              <td class="amount">{{ line.total|floatformat:'2g' }}</td>
+            </tr>
+          {% endfor %}
+          <tr class="total">
+            <td colspan="4">Grand Total</td>
+            <td class="amount">{{ report.grand_total|floatformat:'2g' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="members">Total Members: {{ report.total_members }}</p>
+      <div class="signatures">
+        <div>
+          {{ report.prepared_by }}
+          <br>
+          Prepared By
+        </div>
+        <div>
+          {{ report.checked_by }}
+          <br>
+          Checked By
+        </div>
+        <div>
+          {{ report.authorised_by }}
+          <br>
+          Authorised By
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

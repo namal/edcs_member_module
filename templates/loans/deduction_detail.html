@@ -1,0 +1,89 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  {% include 'loans/nav.html' %}
+  <h1 class="page-title mb-6">{{ batch.zonal_office }} · {{ batch.month|date:'F Y' }}</h1>
+  <div class="flex gap-3 mb-5">
+    <a class="btn btn-secondary" href="?export=csv">Export member totals CSV</a><a class="btn btn-secondary" href="?export=details">Export individual loans CSV</a>
+  </div>
+  <p class="muted mb-5">
+    Each instalment has one deduction instruction. Previously generated unpaid instructions remain in their original sheet. Figures below are retained at generation; received amounts appear on the loan schedule.
+  </p>
+  <div class="card overflow-x-auto">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Member number / name</th>
+          <th>Computer number</th>
+          <th>Ledger</th>
+          {% for pid,name in columns %}<th>{{ name }}</th>{% endfor %}
+          <th>Total deduction</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td>{{ row.snapshot.member_no }} · {{ row.snapshot.name }}</td>
+            <td>{{ row.snapshot.computer_no }}</td>
+            <td>{{ row.snapshot.ledger }}</td>
+            {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
+            <td>{{ row.total }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td>No new eligible instalments.</td>
+          </tr>
+        {% endfor %}
+        <tr>
+          <th>Total</th>
+          <td></td>
+          <td></td>
+          {% for amount in totals %}<th>{{ amount }}</th>{% endfor %}
+          <th>{{ total }}</th>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  {% for row in rows %}
+    <section class="card mt-6">
+      <div class="card-heading">
+        <h2 class="section-title">{{ row.snapshot.name }} · Individual loans</h2>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Loan / type</th>
+              <th>Due / instalment</th>
+              <th>Principal</th>
+              <th>Interest</th>
+              <th>Approved recoveries</th>
+              <th>Total</th>
+              <th>Outstanding at generation</th>
+              <th>Months left</th>
+              <th>Current payment status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for line in row.details %}
+              <tr>
+                <td>
+                  <a class="text-link"
+                     href="{% url 'loan_account_detail' line.instalment.loan_id %}">{{ line.payroll_snapshot.loan_reference }}</a> · {{ line.payroll_snapshot.product_name }}
+                </td>
+                <td>{{ line.instalment.due_date }} / {{ line.instalment.number }}</td>
+                <td>{{ line.principal }}</td>
+                <td>{{ line.interest }}</td>
+                <td>{{ line.charges }}</td>
+                <td>{{ line.total }}</td>
+                <td>{{ line.payroll_snapshot.outstanding }}</td>
+                <td>{{ line.payroll_snapshot.remaining_months }}</td>
+                <td>{{ line.instalment.payment_status }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endfor %}
+{% endblock %}

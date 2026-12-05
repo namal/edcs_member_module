@@ -1,9 +1,16 @@
 from django import forms
 from django.contrib.auth import get_user_model, password_validation
+from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.models import Group, Permission
 from django.db import transaction
 
-from .permissions import ACTIONS, MODULES, MODULE_ACTIONS, permission_name
+from .permissions import (
+    ACTIONS,
+    MODULES,
+    MODULE_ACTIONS,
+    CUSTOM_MODULE_PERMISSIONS,
+    permission_name,
+)
 from .models import District, OfficeLocation, LedgerOfficerProfile, MemberLedger
 
 
@@ -14,9 +21,19 @@ def workspace_permissions():
         for action in MODULE_ACTIONS.get(model, ACTIONS)
     ]
     codenames.append("view_securityauditlog")
+    codenames.extend(CUSTOM_MODULE_PERMISSIONS)
     return Permission.objects.filter(
         content_type__app_label="members", codename__in=codenames
     ).select_related("content_type")
+
+
+class WorkspacePasswordChangeForm(PasswordChangeForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["old_password"].label = "Current password"
+        self.fields["new_password2"].label = "Confirm new password"
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "field-input"
 
 
 class AccessFormMixin:
@@ -87,6 +104,23 @@ class AccessFormMixin:
                     ],
                 }
             )
+        for code, label in CUSTOM_MODULE_PERMISSIONS.items():
+            permission = catalog.get(code)
+            if permission:
+                rows.append(
+                    {
+                        "label": label,
+                        "cells": [
+                            {
+                                "id": permission.pk if action == "view" else None,
+                                "label": label,
+                                "checked": action == "view"
+                                and str(permission.pk) in selected,
+                            }
+                            for action in ACTIONS
+                        ],
+                    }
+                )
         return rows
 
 
@@ -123,7 +157,7 @@ class WorkspaceUserForm(AccessFormMixin, forms.ModelForm):
         required=False,
         strip=False,
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
-        help_text="Required for a new account. Leave blank to keep an existing password.",
+        help_text="Enter an initial password for the new account.",
     )
     password2 = forms.CharField(
         label="Confirm password",
@@ -139,6 +173,7 @@ class WorkspaceUserForm(AccessFormMixin, forms.ModelForm):
     def __init__(self, *args, actor, **kwargs):
         super().__init__(*args, **kwargs)
         self.actor = actor
+        self.can_reset_password = actor.is_active and actor.is_superuser
         profile = (
             LedgerOfficerProfile.objects.filter(user=self.instance).first()
             if self.instance.pk
@@ -159,12 +194,31 @@ class WorkspaceUserForm(AccessFormMixin, forms.ModelForm):
         if self.instance.pk:
             self.initial["roles"] = self.instance.groups.all()
             self.initial["districts"] = self.instance.assigned_districts.all()
+            if self.can_reset_password:
+                self.fields["password1"].help_text = (
+                    "Leave both password fields blank to keep the current password. "
+                    "Enter matching passwords to reset it."
+                )
+            else:
+                self.fields.pop("password1")
+                self.fields.pop("password2")
         else:
             self.fields["password1"].required = True
             self.fields["password2"].required = True
 
     def clean(self):
         data = super().clean()
+        if (
+            self.instance.pk
+            and not self.can_reset_password
+            and any(
+                self.data.get(name) for name in ("password", "password1", "password2")
+            )
+        ):
+            self.add_error(
+                None,
+                "Only administrators can reset passwords here. Use Change password to update your own password.",
+            )
         epf = (data.get("epf_number") or "").strip().upper() or None
         data["epf_number"] = epf
         if (
@@ -259,7 +313,9 @@ class WorkspaceUserForm(AccessFormMixin, forms.ModelForm):
         if self.instance.pk:
             get_user_model().objects.select_for_update().get(pk=self.instance.pk)
         user = super().save(commit=False)
-        if password := self.cleaned_data.get("password1"):
+        if (not user.pk or self.can_reset_password) and (
+            password := self.cleaned_data.get("password1")
+        ):
             user.set_password(password)
         user.save()
         user.groups.set(self.cleaned_data["roles"])

@@ -73,6 +73,7 @@ class OfficeLocation(models.Model):
     code = models.CharField(max_length=20, unique=True)
     address = models.TextField(blank=True)
     phone = models.CharField(max_length=22, blank=True, validators=[phone_validator])
+    email = models.EmailField("Email address", blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -409,7 +410,9 @@ class Member(models.Model):
 
     class Status(models.TextChoices):
         APPLICANT = "applicant", "Applicant"
-        ACTIVE = "active", "Active Member"
+        APPROVED = "approved", "Approved – Pending Ledger Assignment"
+        LEDGER_PENDING = "ledgerwait", "Pending Ledger Approval"
+        ACTIVE = "active", "Fully Active Member"
         INACTIVE = "inactive", "Inactive"
         RETIRED = "retired", "Retired"
         PENDING = "pending", "Awaiting activation"
@@ -421,7 +424,7 @@ class Member(models.Model):
         related_name="members",
     )
     lager = models.ForeignKey(
-        Lager, on_delete=models.PROTECT, related_name="members", null=True
+        Lager, on_delete=models.PROTECT, related_name="members", null=True, blank=True
     )
     office_location = models.ForeignKey(
         OfficeLocation,
@@ -737,15 +740,21 @@ class Member(models.Model):
                 raise ValidationError(
                     {"lager": "Choose a lager in the member's branch and zonal office."}
                 )
+            from .lifecycle import guard_ledger_assignment
+
+            guard_ledger_assignment(self)
             result = super().save(*args, **kwargs)
             if created:
                 from .ledger_tracking import ledger_actor
 
-                initialize_member_ledger(
-                    self,
-                    officer=getattr(self, "_maintenance_officer", None),
-                    actor=ledger_actor.get(),
-                )
+                from .status_models import status_write
+
+                if status_write.get() and self.member_admitted_date:
+                    initialize_member_ledger(
+                        self,
+                        officer=getattr(self, "_maintenance_officer", None),
+                        actor=ledger_actor.get(),
+                    )
             record_member_change(
                 type(self).objects.get(pk=self.pk),
                 before,
@@ -2698,3 +2707,26 @@ from .status_models import (
 )
 
 from .interest_models import DepositInterestQuarter
+
+from .loan_models import (
+    LoanMaster,
+    LoanAccount,
+    LoanInstalment,
+    LoanRepayment,
+    LoanAllocation,
+    LoanApprovalDecision,
+    LoanMigrationBatch,
+    LoanDeductionBatch,
+    LoanDeductionLine,
+    LoanAmendment,
+)
+
+from .salary_report_models import (
+    SalaryDeductionType,
+    MemberSalaryDeduction,
+    SalaryDeductionReport,
+    SalaryDeductionReportLine,
+    SalaryLoanInstruction,
+    SalaryOtherInstruction,
+    SalaryReportSubmission,
+)

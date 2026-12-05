@@ -39,14 +39,25 @@ class BoardApprovalTests(TestCase):
         )
         cls.other = get_user_model().objects.create_user("board-foreign-officer")
         cls.other.assigned_districts.add(cls.district)
+        cls.foreign_office = m.OfficeLocation.objects.create(
+            district=cls.district, name="Foreign Board office", code="BD-FZ"
+        )
+        cls.foreign_school = m.School.objects.create(
+            district=cls.district,
+            zonal_office=cls.foreign_office,
+            name="Foreign department",
+            code="BD-FD",
+        )
         cls.foreign_lager = m.Lager.objects.create(
-            zonal_office=cls.member.office_location,
+            zonal_office=cls.foreign_office,
             code="BOARD-FOREIGN",
             name="Other ledger",
         )
         assign_lagers(cls.other, [cls.foreign_lager])
         cls.second = cls.make_member(2)
-        cls.foreign = cls.make_member(3, lager=cls.foreign_lager)
+        cls.foreign = cls.make_member(
+            3, office_location=cls.foreign_office, school=cls.foreign_school
+        )
 
     @classmethod
     def make_member(cls, number, **overrides):
@@ -68,6 +79,7 @@ class BoardApprovalTests(TestCase):
             full_name=f"Board member {number}",
         )
         data.update(overrides)
+        data.pop("lager", None)
         return m.Member.objects.create(**data)
 
     def setUp(self):
@@ -92,10 +104,9 @@ class BoardApprovalTests(TestCase):
         self.member.refresh_from_db()
         self.assertEqual(self.member.member_admitted_date, self.day)
         self.assertEqual(self.member.admit_date, old_date)
-        self.assertEqual(self.member.status, "active")
-        self.assertEqual(
-            self.member.active_periods.get().opened_by_board.board_approval, batch
-        )
+        self.assertEqual(self.member.status, "approved")
+        self.assertFalse(self.member.active_periods.exists())
+        self.assertFalse(self.member.ledgers.exists())
         self.assertFalse(m.MemberStatusRequest.objects.exists())
         self.assertFalse(m.ApprovalRequest.objects.exists())
         export = self.client.get(reverse("member_export"))
@@ -364,7 +375,7 @@ class BoardApprovalTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(
             m.Member.objects.filter(
-                pk__in=[self.member.pk, distant.pk], status="active"
+                pk__in=[self.member.pk, distant.pk], status="approved"
             ).count(),
             2,
         )
@@ -410,7 +421,7 @@ class BoardApprovalTests(TestCase):
             ),
             (
                 {"zonal_office": self.member.office_location_id},
-                {self.member.pk, self.second.pk, self.foreign.pk, distant.pk},
+                {self.member.pk, self.second.pk, distant.pk},
             ),
             (
                 {
@@ -478,7 +489,7 @@ class BoardApprovalTests(TestCase):
         batch = self.record(member_ids=[self.member.pk])
         item = batch.items.get()
         self.assertEqual(
-            (item.previous_status, item.updated_status), ("applicant", "active")
+            (item.previous_status, item.updated_status), ("applicant", "approved")
         )
         self.assertEqual(batch.recorded_by, self.operator)
         self.assertEqual(batch.board_approval_date, self.day)
@@ -487,7 +498,7 @@ class BoardApprovalTests(TestCase):
         ).latest("pk")
         self.assertEqual(event.actor, self.operator)
         self.assertEqual(event.before["status"]["value"], "applicant")
-        self.assertEqual(event.after["status"]["value"], "active")
+        self.assertEqual(event.after["status"]["value"], "approved")
         self.assertEqual(
             event.after["member_admitted_date"]["value"], self.day.isoformat()
         )
@@ -498,9 +509,7 @@ class BoardApprovalTests(TestCase):
                 actor_id=self.operator.pk,
             ).exists()
         )
-        period = item.opened_period
-        self.assertEqual(period.started_at, batch.recorded_at)
-        self.assertEqual(period.ledger_id, self.member.ledgers.get(status="active").pk)
+        self.assertFalse(self.member.active_periods.exists())
         with self.assertRaises(ValidationError):
             item.updated_status = "inactive"
             item.save()
@@ -586,8 +595,12 @@ class BoardApprovalTests(TestCase):
         from .financial_eligibility import require_active_member
         from .status_models import status_write
 
-        ledger = self.member.ledgers.get()
+        from .lifecycle import assign_member_ledger
+
         self.record(member_ids=[self.member.pk])
+        ledger = assign_member_ledger(
+            self.admin, self.member.pk, m.Lager.objects.get(code="ALLOC-L")
+        )
         # The Python object still says Applicant; eligibility uses persisted status.
         require_active_member(self.member)
         payment_type = next(iter(self.types.values()))
@@ -638,6 +651,11 @@ class BoardApprovalTests(TestCase):
         from .fix_deposit_services import issue_loan, request_withdrawal
 
         self.record(member_ids=[self.member.pk])
+        from .lifecycle import assign_member_ledger
+
+        assign_member_ledger(
+            self.admin, self.member.pk, m.Lager.objects.get(code="ALLOC-L")
+        )
         policy = m.FixDepositPolicy.objects.first()
         account = m.FixDepositAccount.objects.create(
             member=self.member, policy=policy, cycle_started_on=date(2020, 1, 1)
@@ -732,14 +750,14 @@ class BoardApprovalTests(TestCase):
             follow=True,
         )
         self.assertRedirects(response, reverse("board_approval_list"))
-        self.assertContains(response, "1 applicants approved and activated")
+        self.assertContains(response, "1 applicants approved")
         self.assertEqual(response.context["pending_count"], 2)
         self.assertNotIn(
             self.member.pk,
             [member.pk for member in response.context["pending_members"]],
         )
         self.member.refresh_from_db()
-        self.assertEqual(self.member.status, "active")
+        self.assertEqual(self.member.status, "approved")
         self.assertEqual(self.member.member_admitted_date, self.day)
 
     def test_dashboard_bulk_approval_requires_date_and_preserves_state_on_failure(self):
@@ -770,7 +788,7 @@ class BoardApprovalTests(TestCase):
         self.assertEqual(response.context["pending_count"], 0)
         self.assertEqual(
             m.Member.objects.filter(
-                status="active", member_admitted_date=self.day
+                status="approved", member_admitted_date=self.day
             ).count(),
             3,
         )
@@ -799,7 +817,7 @@ class BoardApprovalTests(TestCase):
         )
         self.assertEqual(response.context["pending_count"], 3)
         distant.refresh_from_db()
-        self.assertEqual(distant.status, "active")
+        self.assertEqual(distant.status, "approved")
         self.member.refresh_from_db()
         self.assertEqual(self.member.status, "applicant")
 
@@ -888,4 +906,4 @@ class ConcurrentBoardApprovalTests(TransactionTestCase):
         self.assertCountEqual(results, ["recorded", "ineligible"])
         self.assertEqual(BoardApproval.objects.count(), 1)
         self.assertEqual(m.BoardApprovalMember.objects.count(), 1)
-        self.assertEqual(m.MemberActivePeriod.objects.count(), 1)
+        self.assertEqual(m.MemberActivePeriod.objects.count(), 0)

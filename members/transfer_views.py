@@ -7,6 +7,8 @@ from django.apps import apps
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import HttpResponse, HttpResponseBadRequest
+from django.db import IntegrityError
+from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
@@ -175,6 +177,16 @@ def permanent_history_action(request, pk):
 @login_required
 def member_ledger_list(request):
     require_permission(request.user, m.MemberLedger, "view")
+    from .lifecycle import assignment_candidates
+
+    pending_page = Paginator(
+        assignment_candidates(request.user)
+        .select_related("office_location", "district")
+        .order_by("member_no", "pk"),
+        10,
+    ).get_page(request.GET.get("assign_page"))
+    pending_params = request.GET.copy()
+    pending_params.pop("assign_page", None)
     form = LedgerFilterForm(request.GET, user=request.user)
     rows = district_records(request.user, m.MemberLedger).select_related(
         "member__lager__maintenance_officer__ledger_profile",
@@ -200,6 +212,8 @@ def member_ledger_list(request):
         {
             "section": "member_ledgers",
             "title": "Member Ledgers",
+            "pending_assignments": pending_page,
+            "assignment_query": pending_params.urlencode(),
             "form": form,
             **paginated(request, rows),
         },
@@ -410,52 +424,43 @@ def member_ledger_officer(request, pk):
 @login_required
 def member_ledger_create(request):
     require_permission(request.user, m.MemberLedger, "add")
-    member_id = (
-        request.POST.get("member", "")
-        if request.method == "POST"
-        else request.GET.get("member", "")
+    from .transfer_forms import LedgerAssignmentForm
+    from .lifecycle import assign_member_ledger
+
+    form = LedgerAssignmentForm(
+        request.POST if request.method == "POST" else None,
+        user=request.user,
+        initial={"member": request.GET.get("member", "")},
     )
-    members = (
-        district_records(request.user, m.Member)
-        .filter(ledgers__status="active", ledgers__legacy_assignment_pending=True)
-        .order_by("member_no", "pk")
-    )
-    member = get_object_or_404(members, pk=member_id) if member_id.isdigit() else None
-    ledger = member.ledgers.get(status="active") if member else None
-    form = (
-        OfficerAssignmentForm(
-            request.POST if request.method == "POST" else None,
-            ledger=ledger,
-            initial={"reason": "Initial assignment of existing original ledger"},
-        )
-        if ledger
-        else None
-    )
-    if request.method == "POST" and form and form.is_valid():
+    if request.method == "POST" and form.is_valid():
         queued = form_checkpoint(
             request,
             form,
             model=m.MemberLedger,
             action="add",
-            target=ledger,
-            description=f"Assign original ledger officer: {ledger.reference}",
+            target=form.ledger or form.selected_member,
+            description=f"Assign member ledger: {form.selected_member}",
         )
         if queued is not None:
             return queued
         try:
-            assign_ledger_officer(
+            ledger = assign_member_ledger(
                 request.user,
-                ledger.pk,
-                form.cleaned_data["maintenance_officer"],
-                form.cleaned_data["reason"],
-                initializing=True,
+                form.cleaned_data["member"].pk,
+                form.cleaned_data["lager"],
+                ledger_number=form.cleaned_data["ledger_number"],
+                reason=form.cleaned_data["reason"],
             )
         except ValidationError as error:
             _errors(form, error)
+        except IntegrityError:
+            form.add_error(
+                "ledger_number",
+                "This ledger number was just assigned. Refresh and choose another number.",
+            )
         else:
             messages.success(
-                request,
-                "Original ledger officer assigned. Existing history is retained.",
+                request, "Ledger assignment completed. The member is now fully active."
             )
             return redirect(
                 "member_ledger_list"
@@ -467,10 +472,10 @@ def member_ledger_create(request):
         "transfers/ledger_create.html",
         {
             "section": "member_ledgers",
-            "title": "Assign original ledger officer",
-            "members": members,
-            "selected_member": member,
-            "ledger": ledger,
+            "title": "Ledger Assignment",
             "form": form,
+            "selected_member": form.selected_member,
+            "ledger": form.ledger,
+            "members": form.fields["member"].queryset,
         },
     )

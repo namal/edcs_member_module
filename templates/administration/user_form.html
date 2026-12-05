@@ -39,8 +39,15 @@
           {% include 'components/field.html' with field=form.first_name %}
           {% include 'components/field.html' with field=form.last_name %}
           {% include 'components/field.html' with field=form.epf_number %}
-          {% include 'components/field.html' with field=form.password1 %}
-          {% include 'components/field.html' with field=form.password2 %}
+          {% if form.password1 %}
+            {% include 'components/field.html' with field=form.password1 %}
+            {% include 'components/field.html' with field=form.password2 %}
+          {% endif %}
+          {% if account.pk == request.user.pk %}
+            <p class="sm:col-span-2">
+              <a class="text-link" href="{% url 'password_change' %}">Change your password</a>
+            </p>
+          {% endif %}
           <fieldset class="sm:col-span-2">
             <legend class="field-label">
               Assigned roles <span class="field-requirement">(optional)</span>

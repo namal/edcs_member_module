@@ -151,6 +151,9 @@ class BoardDateMigrationTests(TransactionTestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             NewMember.objects.filter(pk=rows[0].pk).update(status="active")
 
+        # Historical assertions above target 0046. Runtime services use the
+        # current model schema, including the zonal-office email column.
+        self.migrate(MigrationExecutor(connection).loader.graph.leaf_nodes("members"))
         from .board_models import BoardApproval
         from .models import (
             Member as LiveMember,
@@ -169,16 +172,15 @@ class BoardDateMigrationTests(TransactionTestCase):
             board_approval_date=timezone.localdate(),
         )
         self.assertEqual(approved.total_members, 2)
-        self.assertEqual(LiveMember.objects.get(pk=rows[0].pk).status, "active")
+        self.assertEqual(LiveMember.objects.get(pk=rows[0].pk).status, "approved")
         self.assertEqual(
             BoardApprovalMember.objects.filter(member_id=rows[-1].pk).count(), 2
         )
         self.assertEqual(
-            MemberActivePeriod.objects.filter(member_id=rows[0].pk).count(), 2
+            MemberActivePeriod.objects.filter(member_id=rows[0].pk).count(), 1
         )
-        self.assertEqual(
-            MemberActivePeriod.objects.get(
+        self.assertFalse(
+            MemberActivePeriod.objects.filter(
                 member_id=rows[0].pk, ended_at__isnull=True
-            ).ledger_id,
-            ledgers[0].pk,
+            ).exists()
         )

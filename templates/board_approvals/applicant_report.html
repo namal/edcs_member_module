@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Applicant list for Board of Directors</title>
+    <style>
+    @page { size: A4 landscape; margin: 12mm 11mm 15mm; @bottom-right {content: "Page " counter(page) " of " counter(pages);font-size:8pt;color:#475569} }
+    * { box-sizing:border-box; }
+    body { margin:0; color:#172033; font:9pt "DejaVu Sans", "Iskoola Pota", sans-serif; }
+    .report { max-width:1100px; margin:24px auto; }
+    header { border-bottom:3px solid #334155; padding-bottom:12px; margin-bottom:16px; }
+    h1 { font-size:20pt; margin:5px 0; } .eyebrow { text-transform:uppercase;letter-spacing:2px;font-size:8pt;color:#64748b; }
+    .metadata { display:flex; justify-content:space-between; gap:24px; margin:12px 0; font-size:9pt; }
+    table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:7.7pt; }
+    thead { display:table-header-group; } th { background:#e8edf3; font-weight:bold; }
+    th,td { padding:7px 5px; border:1px solid #cbd5e1; vertical-align:top; overflow-wrap:anywhere; }
+    tr { break-inside:avoid; } tbody tr:nth-child(even) {background:#f8fafc;}
+    .serial {width:4%;} .number {width:8%;} .name {width:18%;} .nic {width:11%;} .date {width:9%;}
+    .signatures { margin-top:24px; break-inside:avoid; display:flex; gap:28px; }
+    .signatures section { flex:1; min-width:0; } .signature { border-top:1px solid #64748b; margin-top:42px; padding-top:7px; }
+    .decision { border:1px solid #94a3b8; padding:12px; margin-top:22px; break-inside:avoid;line-height:2; }
+    .muted { color:#64748b; } .toolbar {max-width:1100px;margin:20px auto;padding:18px;background:#f1f5f9;border-radius:8px;}
+    .toolbar form {display:flex;flex-wrap:wrap;gap:12px;align-items:end;} .toolbar label{display:block;margin-bottom:4px;} .toolbar input,.toolbar select {padding:7px;max-width:220px;}
+    button,.button {padding:9px 15px;border:1px solid #334155;border-radius:4px;background:white;color:#172033;cursor:pointer;text-decoration:none;display:inline-block;}
+    .actions {display:flex;gap:10px;margin-top:16px;}
+    @media print { .toolbar,.screen-only {display:none!important;} .report {max-width:none;margin:0;} body {print-color-adjust:exact;} }
+    </style>
+  </head>
+  <body>
+    {% if not pdf %}
+      <div class="toolbar">
+        <form method="get">
+          {% for field in report_form %}
+            <div>
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}{{ field.errors }}
+            </div>
+          {% endfor %}
+          <button>Update applicant list</button>
+        </form>
+        <div class="actions">
+          <button onclick="window.print()" type="button">Print applicant list</button>
+          <a class="button" href="?{{ report_query }}&amp;format=pdf">Download PDF</a>
+          <a class="button"
+             href="{% if perms.members.view_boardapproval %}{% url 'board_approval_list' %}{% else %}{% url 'board_approval_create' %}{% endif %}">Back to Board Approval</a>
+        </div>
+        <form id="applicant-report-selection"
+              method="post"
+              action="?{{ report_query }}">
+          {% csrf_token %}
+          <button name="report_action" value="print">Prepare selected applicants for printing</button>
+          <button name="report_action" value="pdf">Download selected PDF</button>
+        </form>
+
+      </div>
+    {% endif %}
+    <main class="report">
+      <header>
+        <p class="eyebrow">Membership • Board submission</p>
+        <h1>Applicant list for Board of Directors</h1>
+        <p class="muted">
+          Pending applications submitted for consideration. Printing this list does not approve or activate any member.
+        </p>
+      </header>
+      <div class="metadata">
+        <strong>Total applicants: {{ total }}</strong><span>Generated: {{ generated_at|date:'d F Y, H:i' }}</span><span>Prepared by: {{ generated_by }}</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th class="serial">No.</th>
+            <th class="number">Member number</th>
+            <th class="name">Full name</th>
+            <th class="nic">NIC number</th>
+            <th class="date">Registration date</th>
+            <th>Department</th>
+            <th>District</th>
+            <th>Zonal office</th>
+            <th>School / workplace</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for member in applicants %}
+            <tr>
+              <td>
+                {% if not pdf %}
+                  <input class="screen-only"
+                         type="checkbox"
+                         name="members"
+                         value="{{ member.pk }}"
+                         form="applicant-report-selection"
+                         aria-label="Select {{ member.full_name }}">
+                {% endif %}
+                {{ forloop.counter }}
+              </td>
+              <td>{{ member.member_no|default:'—' }}</td>
+              <td>{{ member.full_name }}</td>
+              <td>{{ member.nic_no }}</td>
+              <td>{{ member.created_at|date:'d M Y' }}</td>
+              <td>{{ member.school.name|default:'—' }}</td>
+              <td>{{ member.district.name }}</td>
+              <td>{{ member.office_location.name }}</td>
+              <td>
+                {{ member.school.name|default:'—' }}
+                <br>
+                {{ member.office_address }}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="9">No pending applicants match this selection.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <section class="decision">
+        <strong>Board decision / minutes reference:</strong> ........................................................................................................
+        <br>
+        Meeting date: .................................... Applicants approved: .................................... Deferred: ....................................
+        <br>
+        Remarks: ....................................................................................................................................................
+      </section>
+      <div class="signatures">
+        <section>
+          <p class="signature">
+            Prepared by
+            <br>
+            <span class="muted">Name / signature / date</span>
+          </p>
+        </section>
+        <section>
+          <p class="signature">
+            Reviewed by
+            <br>
+            <span class="muted">Name / signature / date</span>
+          </p>
+        </section>
+        <section>
+          <p class="signature">
+            Board authorisation
+            <br>
+            <span class="muted">Chairperson / authorised signatory / date</span>
+          </p>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

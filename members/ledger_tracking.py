@@ -14,6 +14,18 @@ ledger_actor = ContextVar("ledger_actor", default=None)
 
 # Model: member path, effective date, permission module, human-readable category.
 TRACKED = {
+    "loanaccount": (
+        "member",
+        "migration_date",
+        "loanaccount",
+        "Approved migrated loan opening balance",
+    ),
+    "loanrepayment": (
+        "loan.member",
+        "posted_on",
+        "loanrepayment",
+        "Member loan posting",
+    ),
     "memberstatusevent": (
         "member",
         "effective_at",
@@ -92,6 +104,7 @@ TRACKED = {
     ),
 }
 FROZEN = {
+    "loanrepayment",
     "paymenttransaction",
     "childdeposittransaction",
     "openingbalance",
@@ -99,6 +112,7 @@ FROZEN = {
     "fixloanentry",
 }
 DATED_POSTINGS = {
+    "loanrepayment",
     "paymenttransaction",
     "childdeposittransaction",
     "fixdepositloan",
@@ -171,7 +185,9 @@ def snapshot_record(obj):
             )
         )
         account = account_obj.policy.payment_type.name
-    if obj._meta.model_name == "fixloanentry":
+    if obj._meta.model_name == "loanrepayment":
+        account = obj.loan.reference
+    if obj._meta.model_name in ("fixloanentry", "loanrepayment"):
         label = obj.get_kind_display()
     else:
         label = TRACKED[obj._meta.model_name][3]
@@ -203,16 +219,9 @@ def ledger_context(obj, *, deleting=False, locking=True):
         "depositinterestquarter",
     }
     if obj._meta.model_name in {"depositinterestyear", "childdepositinterestyear"}:
-        # Draft calculations and a zero-interest year-end snapshot move no money.
-        # Preserve those accounting records, including for existing inactive members.
-        financial_write = (
-            bool(obj.posted_at)
-            and (
-                obj._meta.get_field("annual_interest").to_python(obj.annual_interest)
-                or 0
-            )
-            > 0
-        )
+        # Draft calculations move no money. Posting requires the complete lifecycle,
+        # including a zero-interest closing record.
+        financial_write = bool(obj.posted_at)
     if financial_write:
         from .financial_eligibility import require_active_member
 
@@ -223,6 +232,8 @@ def ledger_context(obj, *, deleting=False, locking=True):
         require_member_access(ledger_actor.get(), member, lock=locking)
     ledger = MemberLedger.objects.filter(member=member, status="active").first()
     if ledger is None:
+        if member.status != "active":
+            return member, None, None
         if not locking:
             return member, None, None
         ledger = initialize_member_ledger(member)
@@ -337,7 +348,10 @@ class LedgerTrackedModel(models.Model):
             created = self.pk is None
             result = super().save(*args, **kwargs)
             persisted = type(self).objects.get(pk=self.pk)
-            record_event(persisted, ledger, record, "created" if created else "updated")
+            if ledger is not None:
+                record_event(
+                    persisted, ledger, record, "created" if created else "updated"
+                )
             return result
 
     def delete(self, *args, **kwargs):
@@ -359,7 +373,8 @@ def before_tracked_delete(sender, instance, **kwargs):
 
 def after_tracked_delete(sender, instance, **kwargs):
     ledger, record = instance._deleting_ledger_context
-    record_event(instance, ledger, record, "deleted")
+    if ledger is not None:
+        record_event(instance, ledger, record, "deleted")
 
 
 def protect_history_delete(sender, instance, **kwargs):

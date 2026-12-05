@@ -187,6 +187,64 @@ class WorkspacePermissionTests(TestCase):
             reason="Permissions transfer fixture",
         )
         cls.records["member_ledger"] = cls.member.ledgers.get(status="active")
+        from .loan_services import (
+            create_loan,
+            submit_loan,
+            approve_loan,
+            disburse_loan,
+            generate_deductions,
+            writing,
+        )
+        from .test_support import assign_member_ledgers
+        from uuid import uuid4
+        from types import SimpleNamespace
+
+        assign_member_ledgers(cls.user, [cls.member])
+        product = m.LoanMaster.objects.create(
+            code="PERM-LOAN",
+            name="Permission loan",
+            amount=1000,
+            period_months=12,
+            interest_rate=8,
+        )
+        loan = create_loan(
+            cls.user,
+            member=cls.member,
+            product=product,
+            amount=1000,
+            period_months=12,
+            first_repayment_date=timezone.localdate(),
+        )
+        submit_loan(cls.user, loan.pk)
+        approve_loan(cls.user, loan.pk, timezone.localdate())
+        disburse_loan(cls.user, loan.pk, timezone.localdate(), operation_key=uuid4())
+        with writing(cls.user):
+            migration = m.LoanMigrationBatch.objects.create(
+                filename="Permission opening balances.csv",
+                fingerprint=uuid4().hex,
+                created_by=cls.user,
+            )
+        deduction = generate_deductions(cls.user, timezone.localdate(), cls.office)
+        cls.records.update(
+            loan_master=product,
+            loan_account=SimpleNamespace(pk=loan.pk, name=loan.reference),
+            loan_repayment=SimpleNamespace(
+                pk=loan.postings.get().pk, name=loan.reference
+            ),
+            loan_migration=SimpleNamespace(pk=migration.pk, name=migration.filename),
+            loan_deduction=SimpleNamespace(pk=deduction.pk, name=str(cls.office)),
+        )
+        from .salary_report_services import generate_reports
+
+        salary_report = generate_reports(
+            cls.user,
+            timezone.localdate().replace(day=1),
+            {"member": cls.member.pk},
+            operation_key=uuid4(),
+        )[0]
+        cls.records["salary_deduction_report"] = SimpleNamespace(
+            pk=salary_report.pk, name=salary_report.reference
+        )
         cls.user.user_permissions.clear()
         cls.records["audit_log"] = m.AuditLog.objects.create(
             module="member",
@@ -714,18 +772,19 @@ class AdministrationTests(TestCase):
         )
         self.assertIn("username", response.context["form"].errors)
 
-    def test_edit_keeps_password_or_can_reset_it(self):
+    def test_admin_edit_keeps_password_or_can_reset_it(self):
         self.client.post(
             reverse("access_user_edit", args=[self.user.pk]), self.user_payload()
         )
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("test-only-pass"))
-        self.client.post(
+        response = self.client.post(
             reverse("access_user_edit", args=[self.user.pk]),
             self.user_payload(
                 password1="EDCS-new-strong-pass-62", password2="EDCS-new-strong-pass-62"
             ),
         )
+        self.assertRedirects(response, reverse("access_users"))
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("EDCS-new-strong-pass-62"))
 
@@ -759,14 +818,16 @@ class AdministrationTests(TestCase):
 
     def test_self_password_change_keeps_admin_logged_in(self):
         response = self.client.post(
-            reverse("access_user_edit", args=[self.admin.pk]),
-            self.user_payload(
-                username=self.admin.username,
-                password1="EDCS-admin-new-strong-64",
-                password2="EDCS-admin-new-strong-64",
-            ),
+            reverse("password_change"),
+            {
+                "old_password": "test-only-pass",
+                "new_password1": "EDCS-admin-new-strong-64",
+                "new_password2": "EDCS-admin-new-strong-64",
+            },
         )
-        self.assertRedirects(response, reverse("access_users"))
+        self.assertRedirects(response, reverse("password_change"))
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.check_password("EDCS-admin-new-strong-64"))
         self.assertEqual(self.client.get(reverse("administration")).status_code, 200)
 
     def test_delete_only_on_post(self):

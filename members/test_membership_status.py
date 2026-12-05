@@ -344,7 +344,7 @@ class MembershipStatusTests(TestCase):
         self.assertFalse(new.status_requests.exists())
         self.assertFalse(m.ApprovalRequest.objects.exists())
         self.assertIsNone(new.member_admitted_date)
-        self.assertEqual(new.ledgers.count(), 1)
+        self.assertEqual(new.ledgers.count(), 0)
         self.assertEqual(new.active_periods.count(), 0)
 
     def test_new_registration_succeeds_without_any_approval_policy(self):

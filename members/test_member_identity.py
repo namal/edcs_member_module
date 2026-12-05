@@ -39,6 +39,11 @@ class MemberIdentityTests(TestCase):
             board_approval_date=timezone.localdate(),
             member_ids=[member.pk],
         )
+        from .lifecycle import assign_member_ledger
+
+        assign_member_ledger(
+            self.user, member.pk, form.instance.office_location.lagers.first()
+        )
         member.refresh_from_db()
         return member
 

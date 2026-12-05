@@ -8,12 +8,16 @@
         Record board approval<span class="text-brand-600">.</span>
       </h1>
       <p class="muted mt-2">
-        Approve applicants from any department or zonal office. Approval activates membership and records the Board admission date.
+        Approve applicants from any department or zonal office. Approval records the Board admission date. Ledger Assignment completes activation.
       </p>
     </div>
     {% if perms.members.view_boardapproval %}
       <a class="btn btn-secondary" href="{% url 'board_approval_list' %}">Approval history</a>
     {% endif %}
+  </div>
+  <div class="mb-6">
+    <a class="btn btn-secondary"
+       href="{% url 'board_applicants_report' %}?{{ filter_query }}">Print / PDF applicant list</a>
   </div>
   {% include 'board_approvals/filters.html' %}
   <form method="post">

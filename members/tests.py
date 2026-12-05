@@ -118,6 +118,25 @@ class MemberWorkflowTests(TestCase):
         self.assertTrue(form.is_valid(), form.errors)
         return form.save()
 
+    def create_assigned_member(self, **overrides):
+        from .board_models import BoardApproval
+        from .lifecycle import assign_member_ledger
+
+        payload = self.payload(**overrides)
+        form = MemberForm(data=payload)
+        self.assertTrue(form.is_valid(), form.errors)
+        member = form.save()
+        BoardApproval.record(
+            actor=self.user,
+            member_ids=[member.pk],
+            board_approval_date=timezone.localdate(),
+        )
+        assign_member_ledger(
+            self.user, member.pk, Lager.objects.get(pk=payload["lager"])
+        )
+        member.refresh_from_db()
+        return member
+
     def test_login_required_for_all_data_endpoints(self):
         anonymous = Client()
         for name in [
@@ -270,7 +289,7 @@ class MemberWorkflowTests(TestCase):
         self.assertTrue(rows[1][2].startswith("'="))
 
     def test_delete_get_is_read_only_and_post_is_required(self):
-        member = self.create_member()
+        member = self.create_assigned_member()
         url = reverse("member_delete", args=[member.pk])
         self.assertEqual(self.client.get(url).status_code, 200)
         self.assertTrue(Member.objects.filter(pk=member.pk).exists())
@@ -398,7 +417,7 @@ class MemberWorkflowTests(TestCase):
         member = self.create_member()
         self.assertIsNone(member.subdivision_id)
         self.assertIsNotNone(member.school_id)
-        self.assertIsNotNone(member.lager_id)
+        self.assertIsNone(member.lager_id)
 
     def test_location_form_uses_initial_district_and_prefixed_post_data(self):
         initial = MemberForm(initial={"district": self.district.pk})
@@ -442,9 +461,9 @@ class MemberWorkflowTests(TestCase):
             district=self.other_district, zonal_office=self.other_office
         )
         lager = self.make_lager()
-        self.assertIn(
-            "lager", MemberForm(self.payload(school=school.pk, lager=lager.pk)).errors
-        )
+        form = MemberForm(self.payload(school=school.pk, lager=lager.pk))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertNotIn("lager", form.fields)
         school = self.make_school(
             code="SCH-002",
             subdivision=Subdivision.objects.create(
@@ -866,15 +885,15 @@ class MemberWorkflowTests(TestCase):
 
     def test_lager_many_members_and_member_directory_export_filter(self):
         lager = self.make_lager()
-        self.create_member(lager=lager.pk, full_name="Lager Member One")
-        self.create_member(
+        self.create_assigned_member(lager=lager.pk, full_name="Lager Member One")
+        self.create_assigned_member(
             lager=lager.pk,
             member_no="M-002",
             nic_no="199012345679",
             full_name="Lager Member Two",
         )
         other_lager = self.make_lager(name="Other Lager", code="OTHER-LAGER")
-        self.create_member(
+        self.create_assigned_member(
             lager=other_lager.pk,
             member_no="M-003",
             nic_no="199012345680",
@@ -901,7 +920,7 @@ class MemberWorkflowTests(TestCase):
 
     def test_lager_selection_rejects_other_district_and_model_bypass(self):
         lager = self.make_lager(district=self.other_district)
-        self.assertIn("lager", MemberForm(self.payload(lager=lager.pk)).errors)
+        self.assertNotIn("lager", MemberForm(self.payload(lager=lager.pk)).fields)
         member = self.create_member()
         member.lager = lager
         with self.assertRaises(ValidationError) as error:
@@ -910,10 +929,10 @@ class MemberWorkflowTests(TestCase):
 
     def test_inactive_lager_preserved_only_for_existing_members(self):
         lager = self.make_lager()
-        member = self.create_member(lager=lager.pk)
+        member = self.create_assigned_member(lager=lager.pk)
         lager.is_active = False
         lager.save()
-        self.assertIn("lager", MemberForm(self.payload(lager=lager.pk)).errors)
+        self.assertNotIn("lager", MemberForm(self.payload(lager=lager.pk)).fields)
         form = MemberForm(
             self.payload(lager=lager.pk, full_name="Updated Member"), instance=member
         )
@@ -922,7 +941,7 @@ class MemberWorkflowTests(TestCase):
         self.assertEqual(
             response.context["initial_locations"]["lagers"][0]["id"], lager.pk
         )
-        self.assertEqual(str(response.context["form"]["lager"].value()), str(lager.pk))
+        self.assertNotIn("lager", response.context["form"].fields)
         self.assertEqual(
             self.client.get(
                 reverse("location_options"), {"district": self.district.pk}
@@ -932,7 +951,7 @@ class MemberWorkflowTests(TestCase):
 
     def test_lager_protected_from_deletion_and_district_change_with_members(self):
         lager = self.make_lager()
-        member = self.create_member(lager=lager.pk)
+        member = self.create_assigned_member(lager=lager.pk)
         form = LagerForm(
             {
                 "district": self.other_district.pk,
@@ -956,8 +975,10 @@ class MemberWorkflowTests(TestCase):
         self.make_lager(
             district=self.other_district, name="Other Lager", code="LAG-KAN"
         )
-        self.create_member(lager=lager.pk)
-        self.create_member(lager=lager.pk, member_no="M-002", nic_no="199012345679")
+        self.create_assigned_member(lager=lager.pk)
+        self.create_assigned_member(
+            lager=lager.pk, member_no="M-002", nic_no="199012345679"
+        )
         for params in [
             {"district": self.district.pk},
             {"q": "LAG-001"},
@@ -994,13 +1015,16 @@ class MemberWorkflowTests(TestCase):
         response = self.client.post(
             reverse("member_create"), self.payload(lager=lager.pk, full_name="")
         )
-        self.assertEqual(str(response.context["form"]["lager"].value()), str(lager.pk))
+        self.assertNotIn("lager", response.context["form"].fields)
         self.assertEqual(
             response.context["initial_locations"]["lagers"][0]["id"], lager.pk
         )
         self.assertContains(
             self.client.get(
-                reverse("member_detail", args=[self.create_member(lager=lager.pk).pk])
+                reverse(
+                    "member_detail",
+                    args=[self.create_assigned_member(lager=lager.pk).pk],
+                )
             ),
             lager.name,
         )
@@ -1076,7 +1100,7 @@ class MemberWorkflowTests(TestCase):
             district=self.district, name="Second Zone", code="ZONE2"
         )
         lager = self.make_lager(zonal_office=zone)
-        self.assertIn("lager", MemberForm(self.payload(lager=lager.pk)).errors)
+        self.assertNotIn("lager", MemberForm(self.payload(lager=lager.pk)).fields)
         member = self.create_member()
         member.lager = lager
         with self.assertRaises(ValidationError):
@@ -1084,7 +1108,7 @@ class MemberWorkflowTests(TestCase):
         with self.assertRaises(ValidationError):
             member.save()
         member.refresh_from_db()
-        self.assertEqual(member.lager.zonal_office_id, self.office.pk)
+        self.assertIsNone(member.lager_id)
 
     def test_zone_protected_from_move_and_deletion_with_only_lagers(self):
         from django.db.models.deletion import ProtectedError
@@ -1100,7 +1124,7 @@ class MemberWorkflowTests(TestCase):
 
     def test_lager_zone_move_protected_even_with_direct_save(self):
         lager = self.make_lager()
-        self.create_member(lager=lager.pk)
+        self.create_assigned_member(lager=lager.pk)
         zone = OfficeLocation.objects.create(
             district=self.district, name="Second Zone", code="ZONE2"
         )
@@ -1263,23 +1287,21 @@ class MemberWorkflowTests(TestCase):
         )
         self.assertNotIn("()", str(school))
 
-    def test_school_and_lager_are_required_in_registration_and_model_validation(self):
-        for missing in [{"school": ""}, {"lager": ""}, {"school": "", "lager": ""}]:
-            with self.subTest(missing=missing):
-                response = self.client.post(
-                    reverse("member_create"), self.payload(**missing)
-                )
-                self.assertEqual(response.status_code, 200)
-                for name in missing:
-                    self.assertIn(name, response.context["form"].errors)
+    def test_school_is_required_and_ledger_assignment_is_deferred(self):
+        response = self.client.post(
+            reverse("member_create"), self.payload(school="", lager="")
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("school", response.context["form"].errors)
+        self.assertNotIn("lager", response.context["form"].fields)
         self.assertEqual(Member.objects.count(), 0)
         member = self.create_member()
+        self.assertIsNone(member.lager_id)
+        self.assertFalse(member.ledgers.exists())
         member.school = None
-        member.lager = None
         with self.assertRaises(ValidationError) as error:
             member.full_clean()
         self.assertIn("school", error.exception.message_dict)
-        self.assertIn("lager", error.exception.message_dict)
 
     def test_school_first_registration_derives_missing_location_fields(self):
         from .test_support import membership_approval_policy
@@ -1339,7 +1361,7 @@ class MemberWorkflowTests(TestCase):
         self.assertEqual(rows[other_school.pk]["district_id"], self.other_district.pk)
         self.assertEqual(rows[other_school.pk]["zonal_office_id"], self.other_office.pk)
         self.assertTrue(response.context["form"].fields["school"].required)
-        self.assertTrue(response.context["form"].fields["lager"].required)
+        self.assertNotIn("lager", response.context["form"].fields)
 
     def test_school_choices_filter_by_district_then_zone_and_sort_by_name(self):
         another_office = OfficeLocation.objects.create(
@@ -1410,7 +1432,7 @@ class MemberWorkflowTests(TestCase):
             reverse("member_edit", args=[member.pk]), self.payload(school="", lager="")
         )
         self.assertIn("school", response.context["form"].errors)
-        self.assertIn("lager", response.context["form"].errors)
+        self.assertNotIn("lager", response.context["form"].fields)
         member.refresh_from_db()
         self.assertIsNone(member.school_id)
         self.assertIsNone(member.lager_id)

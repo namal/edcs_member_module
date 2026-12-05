@@ -36,6 +36,12 @@ from .models import (
     AuditLog,
     MemberStatusRequest,
     BoardApproval,
+    LoanMaster,
+    LoanAccount,
+    LoanRepayment,
+    LoanMigrationBatch,
+    LoanDeductionBatch,
+    SalaryDeductionReport,
 )
 
 MODULES = (
@@ -129,8 +135,47 @@ MODULES += (
         "users",
     ),
 )
+MODULES += (
+    (LoanMaster, "Loan Master", "loan_masters", "loan_master", "wallet"),
+    (LoanAccount, "Member Loans", "loans", "loan_account", "wallet"),
+    (LoanRepayment, "Loan Receipts", "loan_receipts", "loan_repayment", "wallet"),
+    (
+        LoanMigrationBatch,
+        "Existing Loan Migration",
+        "loan_migration",
+        "loan_migration",
+        "wallet",
+    ),
+    (
+        LoanDeductionBatch,
+        "Monthly Loan Deductions",
+        "loan_deductions",
+        "loan_deduction",
+        "wallet",
+    ),
+)
+MODULES += (
+    (
+        SalaryDeductionReport,
+        "Monthly Salary Deduction Report",
+        "salary_deductions",
+        "salary_deduction_report",
+        "wallet",
+    ),
+)
+LOAN_CUSTOM_PERMISSIONS = dict(LoanAccount._meta.permissions)
+CUSTOM_MODULE_PERMISSIONS = {
+    **LOAN_CUSTOM_PERMISSIONS,
+    **dict(SalaryDeductionReport._meta.permissions),
+}
 ACTIONS = ("view", "add", "change", "delete")
 MODULE_ACTIONS = {
+    SalaryDeductionReport: ("view", "add"),
+    LoanMaster: ("view", "add", "change"),
+    LoanAccount: ("view", "add", "change"),
+    LoanRepayment: ("view", "add"),
+    LoanMigrationBatch: ("view", "add"),
+    LoanDeductionBatch: ("view", "add"),
     BoardApproval: ("view", "add"),
     MemberStatusRequest: ("view", "add", "change"),
     AuditLog: ("view",),
@@ -165,6 +210,17 @@ DISTRICT_LOOKUPS = {
 
 # Every member-linked model uses the same current ledger ownership boundary.
 MEMBER_LOOKUPS = {
+    "membersalarydeduction": "member_id",
+    "salarydeductionreportline": "member_id",
+    "salaryloaninstruction": "line__member_id",
+    "salaryotherinstruction": "line__member_id",
+    "loanaccount": "member_id",
+    "loaninstalment": "loan__member_id",
+    "loanrepayment": "loan__member_id",
+    "loanallocation": "posting__loan__member_id",
+    "loanapprovaldecision": "loan__member_id",
+    "loanamendment": "loan__member_id",
+    "loandeductionline": "instalment__loan__member_id",
     "depositinterestquarter": "member_id",
     "boardapprovalmember": "member_id",
     "memberstatusrequest": "member_id",
@@ -214,7 +270,16 @@ def accessible_members(user):
     return Member.objects.filter(
         district_id__in=accessible_districts(user).values("pk"),
         office_location__in=accessible_zonal_offices(user),
-        lager_id__in=assigned_lagers(user).values("pk"),
+    ).filter(
+        Q(lager_id__in=assigned_lagers(user).values("pk"))
+        | Q(
+            lager__isnull=True,
+            status__in=[
+                Member.Status.APPLICANT,
+                Member.Status.APPROVED,
+                Member.Status.LEDGER_PENDING,
+            ],
+        ),
     )
 
 
@@ -246,7 +311,9 @@ def guard_member_actor(member, *, locking=False):
     from .ledger_tracking import ledger_actor
     from .status_models import status_write
 
-    if status_write.get():
+    from .lifecycle import ledger_assignment_write
+
+    if status_write.get() or ledger_assignment_write.get():
         return  # The status service locks and revalidates the requester's Lager scope.
 
     actor = ledger_actor.get()
@@ -267,7 +334,10 @@ def guard_member_actor(member, *, locking=False):
         )
     if previous:
         require_member_access(actor, member.pk)
-    if not getattr(member, "_member_transfer", False) and (member.lager_id or locking):
+    elif member.district_id and member.office_location_id:
+        require_district(actor, member.district_id)
+        require_zonal_office(actor, member.office_location_id)
+    if not getattr(member, "_member_transfer", False) and member.lager_id:
         require_lager_access(actor, member.lager_id)
 
 
@@ -426,6 +496,24 @@ def module_access(user):
             action: has_module_permission(user, model, action) for action in ACTIONS
         }
         can_review_status = model is MemberStatusRequest and access["change"]
+        can_review_loans = model is LoanAccount and any(
+            user.has_perm("members." + code)
+            for code in (
+                "approve_loanaccount",
+                "disburse_loanaccount",
+                "reschedule_loanaccount",
+            )
+        )
+        can_review_salary = model is SalaryDeductionReport and any(
+            user.has_perm("members." + code)
+            for code in (
+                "finalise_salarydeductionreport",
+                "submit_salarydeductionreport",
+            )
+        )
+        can_manage_salary = model is SalaryDeductionReport and user.has_perm(
+            "members.manage_salarydeductions"
+        )
         modules.append(
             {
                 **access,
@@ -435,10 +523,22 @@ def module_access(user):
                 "icon": icon,
                 "url": (
                     f"{prefix}_list"
-                    if access["view"] or can_review_status
-                    else f"{prefix}_create"
+                    if access["view"]
+                    or can_review_status
+                    or can_review_loans
+                    or can_review_salary
+                    else (
+                        "salary_deduction_extra_list"
+                        if can_manage_salary and not access["add"]
+                        else f"{prefix}_create"
+                    )
                 ),
-                "visible": access["view"] or access["add"] or can_review_status,
+                "visible": access["view"]
+                or access["add"]
+                or can_review_status
+                or can_review_loans
+                or can_review_salary
+                or can_manage_salary,
             }
         )
     return modules

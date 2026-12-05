@@ -274,6 +274,35 @@
   .workspace-sidebar .nav-link.active::before {
     display: none;
   }
+  .sidebar-parent {
+    @apply flex cursor-pointer list-none items-center gap-3 rounded-lg px-3 py-3 text-[13px] font-semibold text-white/85 hover:bg-white/10 hover:text-white;
+  }
+  .sidebar-parent::-webkit-details-marker {
+    display: none;
+  }
+  .sidebar-group.is-active > .sidebar-parent {
+    @apply text-white;
+  }
+  .sidebar-chevron {
+    @apply h-3 w-3 shrink-0 transition-transform;
+  }
+  .sidebar-group[open] > .sidebar-parent .sidebar-chevron {
+    transform: rotate(90deg);
+  }
+  .sidebar-children {
+    @apply ml-4 space-y-1 border-l border-white/15 pl-2 pb-2;
+  }
+  .workspace-sidebar .sidebar-child {
+    @apply gap-2 py-2 text-xs;
+  }
+  .sidebar-child .icon {
+    @apply h-3.5 w-3.5 shrink-0;
+  }
+  .sidebar-parent:focus-visible,
+  .workspace-sidebar .nav-link:focus-visible {
+    outline: 2px solid #ffcc00;
+    outline-offset: 2px;
+  }
   .nav-caption {
     @apply mb-2 px-3 pt-2 text-[10px] font-bold uppercase tracking-[.16em] text-white/55;
   }
@@ -554,6 +583,20 @@
     height: 52px;
     min-height: 52px;
     line-height: 24px;
+  }
+  .password-field {
+    position: relative;
+  }
+  .password-field .field-input {
+    padding-right: 3.5rem;
+  }
+  .password-toggle {
+    @apply absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100;
+    cursor: pointer;
+  }
+  .password-toggle:focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: -2px;
   }
   textarea.field-input {
     height: 120px;

@@ -72,7 +72,7 @@ def setup_records(cls, *, applicant=False):
         district=cls.district,
         office_location=office,
         school=school,
-        lager=lager,
+        lager=None if applicant else lager,
         member_no="ALLOC-001",
         full_name="Allocation Member",
         salary="10000",
@@ -89,7 +89,12 @@ def setup_records(cls, *, applicant=False):
     cls.types = {}
     from .test_support import assign_member_ledgers
 
-    assign_member_ledgers(cls.operator, [cls.member])
+    if applicant:
+        from .test_support import assign_lagers
+
+        assign_lagers(cls.operator, [lager])
+    else:
+        assign_member_ledgers(cls.operator, [cls.member])
     for name, amount in [
         ("Fix Deposit", "200"),
         ("Special Deposit", "500"),

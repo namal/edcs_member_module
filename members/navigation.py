@@ -1,0 +1,171 @@
+"""Permission-filtered sidebar categories. Empty parents are never rendered."""
+
+GROUPS = (
+    (
+        "membership",
+        "Membership",
+        "users",
+        (
+            "members",
+            "board_approvals",
+            "member_ledgers",
+            "member_transfers",
+            "membership_status",
+            "children",
+            "titles",
+        ),
+    ),
+    (
+        "deposits",
+        "Deposits",
+        "wallet",
+        ("opening_balances", "deposit_interest", "child_deposits", "fix_deposits"),
+    ),
+    (
+        "payments",
+        "Payments & contributions",
+        "wallet",
+        (
+            "payment_plans",
+            "payment_plan_templates",
+            "member_balance",
+            "payment_transactions",
+        ),
+    ),
+    (
+        "loans",
+        "Loans",
+        "wallet",
+        ("loan_masters", "loans", "loan_migration", "loan_deductions", "loan_receipts"),
+    ),
+    (
+        "reports",
+        "Reports",
+        "grid",
+        ("member_reports", "deposit_reports", "loan_reports", "salary_deductions"),
+    ),
+    (
+        "organisation",
+        "Organisation",
+        "building",
+        (
+            "districts",
+            "offices",
+            "schools",
+            "department-types",
+            "subdivisions",
+            "lagers",
+        ),
+    ),
+    (
+        "account_setup",
+        "Account setup",
+        "wallet",
+        (
+            "account_types",
+            "payment_types",
+            "child_deposit_types",
+            "fix_deposit_policies",
+        ),
+    ),
+    (
+        "administration",
+        "Administration",
+        "shield",
+        (
+            "audit_logs",
+            "member_audit",
+            "financial_year_closing",
+            "administration",
+            "csv_imports",
+            "users",
+            "roles",
+        ),
+    ),
+)
+ADD_LABELS = {
+    "members": "Register member",
+    "member_ledgers": "Ledger assignment",
+    "board_approvals": "Record Board Approval",
+    "loans": "Assign member loan",
+    "loan_masters": "Create loan product",
+    "loan_receipts": "Record loan repayment",
+    "loan_migration": "Migrate existing loan",
+    "loan_deductions": "Generate loan deductions",
+}
+
+
+def sidebar_groups(user, modules):
+    entries = {}
+    for module in modules:
+        if not module["visible"]:
+            continue
+        item = dict(module)
+        if module["section"] == "members":
+            item["label"] = "Member directory" if module["view"] else "Register member"
+        elif module["url"].endswith("_create"):
+            item["label"] = ADD_LABELS.get(module["section"], module["label"])
+        entries[item["section"]] = item
+    if user.is_authenticated and user.is_active:
+        if user.has_perm("members.view_paymenttransaction"):
+            entries["member_balance"] = dict(
+                section="member_balance",
+                label="Member balance",
+                url="member_balance",
+                icon="wallet",
+            )
+        if user.has_perm("members.view_member"):
+            entries["member_audit"] = dict(
+                section="member_audit",
+                label="Member audit history",
+                url="member_audit",
+                icon="users",
+            )
+        if user.is_superuser:
+            for section, label, url, icon in (
+                (
+                    "financial_year_closing",
+                    "Year-end closing",
+                    "financial_year_closing_list",
+                    "wallet",
+                ),
+                ("administration", "Control center", "administration", "grid"),
+                ("csv_imports", "CSV imports", "csv_import_list", "grid"),
+                ("users", "Users & access", "access_users", "users"),
+                ("roles", "Roles & permissions", "access_roles", "shield"),
+            ):
+                entries[section] = dict(
+                    section=section, label=label, url=url, icon=icon
+                )
+    if user.is_authenticated and user.is_active:
+        for code, section, label, url in (
+            ("view_member", "member_reports", "Member Reports", "reports_members"),
+            (
+                "view_paymenttransaction",
+                "deposit_reports",
+                "Deposit Reports",
+                "reports_deposits",
+            ),
+            ("view_loanaccount", "loan_reports", "Loan Reports", "reports_loans"),
+        ):
+            if user.has_perm("members." + code):
+                entries[section] = dict(
+                    section=section,
+                    label=label,
+                    url=url,
+                    icon="wallet" if section != "member_reports" else "users",
+                )
+    result = []
+    for key, label, icon, sections in GROUPS:
+        children = [entries[section] for section in sections if section in entries]
+        if children:
+            result.append(
+                dict(
+                    key=key,
+                    label=label,
+                    icon=icon,
+                    sections=list(sections),
+                    children=children,
+                )
+            )
+    return result

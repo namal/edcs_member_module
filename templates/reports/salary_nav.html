@@ -1,0 +1,14 @@
+<div class="flex flex-wrap gap-3 mb-6">
+  {% if perms.members.view_salarydeductionreport or perms.members.finalise_salarydeductionreport or perms.members.submit_salarydeductionreport %}
+    <a class="btn btn-secondary"
+       href="{% url 'salary_deduction_report_list' %}">Report history</a>
+  {% endif %}
+  {% if perms.members.add_salarydeductionreport %}
+    <a class="btn btn-primary"
+       href="{% url 'salary_deduction_report_create' %}">Generate Report</a>
+  {% endif %}
+  {% if perms.members.manage_salarydeductions %}
+    <a class="btn btn-secondary"
+       href="{% url 'salary_deduction_extra_list' %}">Additional deductions</a>
+  {% endif %}
+</div>

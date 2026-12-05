@@ -329,6 +329,8 @@ class MemberAdmin(admin.ModelAdmin):
     list_filter = ["district", "lager", "status", "gender"]
     search_fields = ["member_no", "full_name", "short_name", "nic_no", "computer_no"]
     readonly_fields = [
+        "lager",
+        "status",
         "short_name",
         "member_admitted_date",
         "retirement_age",
@@ -690,3 +692,52 @@ class DepositInterestQuarterAdmin(PermanentLedgerAdmin):
     ]
     list_filter = ["period_start", "payment_type"]
     search_fields = ["member__member_no", "member__full_name", "payment_type__name"]
+
+
+from .loan_models import (
+    LoanMaster,
+    LoanAccount,
+    LoanInstalment,
+    LoanRepayment,
+    LoanAllocation,
+    LoanApprovalDecision,
+    LoanMigrationBatch,
+    LoanDeductionBatch,
+    LoanDeductionLine,
+    LoanAmendment,
+)
+
+admin.site.register(LoanMaster)
+for loan_model in (
+    LoanAccount,
+    LoanInstalment,
+    LoanRepayment,
+    LoanAllocation,
+    LoanApprovalDecision,
+    LoanMigrationBatch,
+    LoanDeductionBatch,
+    LoanDeductionLine,
+    LoanAmendment,
+):
+    admin.site.register(loan_model, PermanentLedgerAdmin)
+
+from .salary_report_models import (
+    SalaryDeductionType,
+    MemberSalaryDeduction,
+    SalaryDeductionReport,
+    SalaryDeductionReportLine,
+    SalaryLoanInstruction,
+    SalaryOtherInstruction,
+    SalaryReportSubmission,
+)
+
+for report_model in (
+    SalaryDeductionType,
+    MemberSalaryDeduction,
+    SalaryDeductionReport,
+    SalaryDeductionReportLine,
+    SalaryLoanInstruction,
+    SalaryOtherInstruction,
+    SalaryReportSubmission,
+):
+    admin.site.register(report_model, PermanentLedgerAdmin)

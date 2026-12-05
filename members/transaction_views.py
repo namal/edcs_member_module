@@ -180,14 +180,14 @@ def payment_transaction_list(request):
 
 
 @login_required
-def payment_transaction_report(request):
+def payment_transaction_report(request, report_section="payment_transactions"):
     require_permission(request.user, PaymentTransaction, "view")
     form = TransactionFilterForm(
         request.GET, user=request.user, require_selection=False
     )
     rows = []
     context = {
-        "section": "payment_transactions",
+        "section": report_section,
         "title": "Member balances",
         "form": form,
     }

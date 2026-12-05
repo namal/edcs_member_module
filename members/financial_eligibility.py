@@ -10,8 +10,14 @@ def require_active_member(member):
     status, admitted = Member.objects.values_list("status", "member_admitted_date").get(
         pk=member.pk
     )
-    if status != Member.Status.ACTIVE or admitted is None:
+    from .lifecycle import validated_ledgers
+
+    if (
+        status != Member.Status.ACTIVE
+        or admitted is None
+        or not validated_ledgers(member).exists()
+    ):
         raise ValidationError(
-            "Only Active Members can perform financial transactions. "
-            "Applicants must complete Board Approval and have a valid Board Admission Date first."
+            "Only Active Members with Board Approval and a validated ledger assignment "
+            "can perform financial transactions. Complete Board Approval and Ledger Assignment first."
         )

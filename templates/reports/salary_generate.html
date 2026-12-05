@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  <p class="eyebrow mb-2">Reports / Payroll verification</p>
+  <h1 class="page-title mb-6">Monthly Salary Deduction Report</h1>
+  {% include 'reports/salary_nav.html' %}
+  <p class="muted mb-5">
+    Use saved member-specific contributions, unpaid scheduled instalments due in the selected month and effective additional deductions. Select multiple offices to prepare separate zonal sheets.
+  </p>
+  <form method="post" class="form-section" id="salary-report-generate">
+    {% csrf_token %}{{ form.non_field_errors }}
+    {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+    <div class="form-grid">
+      {% for field in form.visible_fields %}
+        {% include 'components/field.html' with field=field %}
+      {% endfor %}
+    </div>
+    <button class="btn btn-primary mt-5">Generate Report</button>
+  </form>
+{% endblock %}

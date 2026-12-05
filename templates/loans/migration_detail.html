@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  {% include 'loans/nav.html' %}
+  <h1 class="page-title mb-6">{{ batch.filename }}</h1>
+  <p class="muted mb-5">
+    {{ batch.rows|length }} valid rows · {{ batch.errors|length }} errors. Original contracts and verified opening balances are preserved; no historical receipts or new disbursement are generated.
+  </p>
+  {% for error in batch.errors %}
+    <div class="alert message-error">Row {{ error.row }}: {{ error.message }}</div>
+  {% endfor %}
+  <div class="card overflow-x-auto">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Source row</th>
+          <th>Member / product</th>
+          <th>Existing reference</th>
+          <th>Original amount / months / rate</th>
+          <th>Opening principal / interest / overdue</th>
+          <th>Remaining months</th>
+          <th>Monthly P / I</th>
+          <th>Effective / next payment</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in batch.rows %}
+          <tr>
+            <td>{{ row.source_row }}</td>
+            <td>
+              {{ row.member_no }} / {{ row.product_code }}
+              <p class="field-help">Ledger {{ row.ledger_number }}</p>
+            </td>
+            <td>{{ row.existing_reference }}</td>
+            <td>{{ row.amount }} / {{ row.period_months }} / {{ row.interest_rate }}%</td>
+            <td>{{ row.outstanding_principal }} / {{ row.outstanding_interest }} / {{ row.overdue_amount }}</td>
+            <td>{{ row.remaining_months }}</td>
+            <td>{{ row.monthly_principal }} / {{ row.monthly_interest }}</td>
+            <td>{{ row.migration_date }} / {{ row.first_repayment_date }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if batch.completed_at %}
+    <p class="alert mt-5">
+      {{ batch.imported_count }} loans imported and submitted for approval on {{ batch.completed_at }}.
+    </p>
+  {% elif not batch.errors and perms.members.add_loanmigrationbatch %}
+    <form method="post" class="form-section mt-6">
+      {% csrf_token %}
+      <label>
+        <input class="field-check" type="checkbox" name="verified" required>
+        I verified every original contract and opening balance against the source records.
+      </label>
+      <button class="btn btn-primary mt-5">Import and submit for loan approval</button>
+    </form>
+  {% endif %}
+{% endblock %}

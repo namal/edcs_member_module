@@ -8,7 +8,8 @@
     <meta name="theme-color" content="#a21c45">
     <title>Welcome back · EDCS</title>
     <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
-    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}?v=edcs-12">
+    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}?v=edcs-21">
+    <script src="{% static 'js/password-toggle.js' %}?v=2" defer></script>
   </head>
   <body class="bg-white">
     {% include 'components/icons.html' %}
@@ -98,14 +99,17 @@
             <label for="id_password" class="field-label">
               Password <span class="field-requirement">* Required</span>
             </label>
-            <input type="password"
-                   name="password"
-                   id="id_password"
-                   class="field-input"
-                   placeholder="Enter your password"
-                   autocomplete="current-password"
-                   {% if form.errors %}aria-invalid="true" aria-describedby="login-error"{% endif %}
-                   required>
+            <div class="password-field">
+              <input type="password"
+                     name="password"
+                     id="id_password"
+                     class="field-input min-w-0"
+                     placeholder="Enter your password"
+                     autocomplete="current-password"
+                     {% if form.errors %}aria-invalid="true" aria-describedby="login-error"{% endif %}
+                     required>
+              {% include 'components/password_toggle.html' with password_id='id_password' %}
+            </div>
           </div>
           <button class="btn btn-primary w-full">
             Sign in to your workspace

@@ -246,6 +246,7 @@ class MemberRecordTests(TestCase):
         member = m.Member.objects.get(pk=self.member.pk)
         member.pk = None
         member.member_admitted_date = None
+        member.lager = None
         member.status = "pending"
         member.member_no = "DELETABLE"
         member.computer_no = "DELETE-COMP"

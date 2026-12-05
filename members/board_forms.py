@@ -115,3 +115,34 @@ class BoardApprovalForm(forms.Form):
                 "Select at least one member or choose all eligible members."
             )
         return data
+
+
+class BoardApplicantReportForm(BoardApprovalFilterForm):
+    zonal_offices = forms.ModelMultipleChoiceField(
+        queryset=OfficeLocation.objects.all(),
+        required=False,
+        label="Zonal offices (select multiple)",
+    )
+
+    def __init__(self, *args, **kwargs):
+        if args and args[0] is not None:
+            data = args[0].copy()
+            multiple = (
+                data.getlist("zonal_offices")
+                if hasattr(data, "getlist")
+                else data.get("zonal_offices", [])
+            )
+            if not multiple and data.get("zonal_office"):
+                if hasattr(data, "setlist"):
+                    data.setlist("zonal_offices", [data["zonal_office"]])
+                else:
+                    data["zonal_offices"] = [data["zonal_office"]]
+            args = (data, *args[1:])
+        super().__init__(*args, **kwargs)
+        self.fields.pop("zonal_office")
+
+    def apply(self, rows):
+        rows = super().apply(rows)
+        if self.is_valid() and self.cleaned_data.get("zonal_offices"):
+            rows = rows.filter(office_location__in=self.cleaned_data["zonal_offices"])
+        return rows

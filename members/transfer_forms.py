@@ -48,8 +48,10 @@ class TransferForm(forms.Form):
         self.user = user
         self.ledger_receiving_locations = True
         self.instance = m.Member()
-        self.fields["member"].queryset = district_records(user, m.Member).order_by(
-            "member_no", "pk"
+        self.fields["member"].queryset = (
+            district_records(user, m.Member)
+            .filter(status=m.Member.Status.ACTIVE, member_admitted_date__isnull=False)
+            .order_by("member_no", "pk")
         )
         self.fields["member"].widget.attrs["data-searchable-select"] = ""
         member_id = selected_id(self, "member")
@@ -208,3 +210,62 @@ class LedgerEventFilterForm(forms.Form):
         ):
             self.add_error("date_to", "To date must be on or after From date.")
         return data
+
+
+class LedgerAssignmentForm(forms.Form):
+    member = forms.ModelChoiceField(queryset=m.Member.objects.none())
+    lager = forms.ModelChoiceField(
+        queryset=m.Lager.objects.none(), label="Ledger / ledger code"
+    )
+    ledger_number = forms.RegexField(
+        regex=r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,19}$",
+        max_length=20,
+        required=False,
+        label="Member ledger number",
+        help_text="Leave blank to generate a unique number. Existing numbers are retained.",
+    )
+    reason = forms.CharField(
+        initial="Initial ledger assignment", widget=forms.Textarea(attrs={"rows": 2})
+    )
+
+    def clean_ledger_number(self):
+        if self.ledger:
+            return self.ledger.reference
+        return self.cleaned_data.get("ledger_number", "").strip().upper()
+
+    def __init__(self, *args, user, **kwargs):
+        from .lifecycle import assignment_candidates
+        from .permissions import accessible_zonal_offices
+
+        super().__init__(*args, **kwargs)
+        self.fields["member"].queryset = assignment_candidates(user).order_by(
+            "member_no", "pk"
+        )
+        source = self.data if self.is_bound else self.initial
+        member_id = str(source.get("member", ""))
+        self.selected_member = (
+            self.fields["member"].queryset.filter(pk=member_id).first()
+            if member_id.isdigit()
+            else None
+        )
+        self.ledger = (
+            self.selected_member.ledgers.filter(status="active").first()
+            if self.selected_member
+            else None
+        )
+        if self.selected_member:
+            self.fields["lager"].queryset = m.Lager.objects.filter(
+                zonal_office=self.selected_member.office_location,
+                is_active=True,
+                zonal_office__in=accessible_zonal_offices(user),
+            ).select_related("maintenance_officer")
+            self.fields["lager"].label_from_instance = (
+                lambda obj: f'{obj.code} · {obj.name} · {obj.maintenance_officer or "Officer not configured"}'
+            )
+            if self.ledger:
+                self.initial.update(
+                    lager=self.ledger.lager_id, ledger_number=self.ledger.reference
+                )
+                self.fields["ledger_number"].disabled = True
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "field-input"

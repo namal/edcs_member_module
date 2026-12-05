@@ -100,8 +100,15 @@ def _save_ledger(ledger, **kwargs):
 
 
 @transaction.atomic
-def initialize_member_ledger(member, officer=None, actor=None):
+def initialize_member_ledger(member, officer=None, actor=None, reference=None):
     member = m.Member.objects.select_for_update().get(pk=member.pk)
+    from .lifecycle import ledger_assignment_write
+    from .status_models import status_write
+
+    if not member.member_admitted_date:
+        raise ValidationError("Complete Board Approval before assigning a ledger.")
+    if not ledger_assignment_write.get() and not status_write.get():
+        raise ValidationError("Use Ledger Assignment to create the member ledger.")
     existing = m.MemberLedger.objects.filter(member=member, status="active").first()
     if existing:
         return existing
@@ -132,6 +139,10 @@ def initialize_member_ledger(member, officer=None, actor=None):
             officer_name=name,
             officer_epf=epf,
             legacy_assignment_pending=officer is None,
+            assignment_validated=bool(officer and lager),
+            assigned_at=timezone.now() if officer and lager else None,
+            assigned_by=actor if officer and lager else None,
+            **({"reference": reference} if reference else {}),
             registration_snapshot=member_snapshot(member),
             location_snapshot=location_snapshot(member),
             created_by=actor,
@@ -185,8 +196,27 @@ def capture_balances(member, as_of):
                 **loan_balances(loan, as_of),
             }
         )
+    from .loan_services import balances_as_of
+
+    member_loans = []
+    for loan in (
+        m.LoanAccount.objects.filter(member=member)
+        .exclude(status__in=["draft", "pending", "approved", "cancelled"])
+        .select_related("product")
+    ):
+        if (loan.migration_date if loan.is_migrated else loan.disbursed_on) <= as_of:
+            member_loans.append(
+                dict(
+                    loan_id=loan.pk,
+                    reference=loan.reference,
+                    product_name=loan.product.name,
+                    status=loan.status,
+                    **balances_as_of(loan, as_of),
+                )
+            )
     return json_values(
         {
+            "member_loans": member_loans,
             "as_of": as_of,
             "captured_at": timezone.now(),
             "member_profile": member_snapshot(member),
@@ -203,6 +233,7 @@ def visible_balances(user, snapshot):
         "member_deposits": "paymenttransaction",
         "child_deposits": "childdeposit",
         "loans": "fixdepositaccount",
+        "member_loans": "loanaccount",
     }
     return {
         key: rows
@@ -217,6 +248,18 @@ def assign_ledger_officer(actor, ledger_pk, officer, reason, *, initializing=Fal
     member_id = get_object_or_404(m.MemberLedger, pk=ledger_pk).member_id
     member = m.Member.objects.select_for_update().get(pk=member_id)
     m.Lager.objects.select_for_update().filter(pk=member.lager_id).first()
+    if not member.member_admitted_date:
+        raise ValidationError("Complete Board Approval before ledger assignment.")
+    if initializing:
+        from .lifecycle import assign_member_ledger
+
+        existing = m.MemberLedger.objects.get(pk=ledger_pk)
+        if not existing.lager_id:
+            raise ValidationError("Select a ledger master through Ledger Assignment.")
+        return assign_member_ledger(actor, member.pk, existing.lager, reason=reason)
+    from .financial_eligibility import require_active_member
+
+    require_active_member(member)
     ledger = get_object_or_404(
         scope_queryset(actor, m.MemberLedger.objects.select_for_update()), pk=ledger_pk
     )
@@ -327,6 +370,9 @@ def transfer_member(
         .order_by("pk")
     )
     require_member_access(actor, member)
+    from .financial_eligibility import require_active_member
+
+    require_active_member(member)
     office = get_object_or_404(
         m.OfficeLocation.objects.select_for_update().select_related("district"),
         pk=office.pk,
@@ -433,6 +479,9 @@ def transfer_member(
             school=school,
             subdivision=subdivision,
             previous_ledger=current,
+            assignment_validated=True,
+            assigned_at=timezone.now(),
+            assigned_by=actor,
             opened_on=effective_date,
             maintenance_officer=officer,
             officer_name=name,

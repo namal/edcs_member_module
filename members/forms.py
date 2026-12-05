@@ -136,14 +136,6 @@ class TitleForm(StyledModelForm):
 class MemberForm(StyledModelForm):
     gender = forms.ChoiceField(choices=Member.Gender.choices)
     title = forms.ChoiceField()
-    maintenance_officer = forms.ModelChoiceField(
-        queryset=get_user_model().objects.none(),
-        required=False,
-        label="Ledger Maintenance Officer",
-    )
-    officer_epf = forms.CharField(
-        label="Ledger Maintenance Officer EPF number", disabled=True, required=False
-    )
     short_name = forms.CharField(label="Short Name", required=False, disabled=True)
     retirement_age = forms.IntegerField(required=False, disabled=True, initial=60)
     expected_retirement_date = forms.DateField(
@@ -168,7 +160,6 @@ class MemberForm(StyledModelForm):
             "district",
             "province",
             "province_short_name",
-            "lager",
             "office_location",
             "subdivision",
             "school",
@@ -236,7 +227,7 @@ class MemberForm(StyledModelForm):
             self.instance.status = Member.Status.APPLICANT
             self.initial["status"] = Member.Status.APPLICANT
         self.fields["status"].help_text = (
-            "New members are Applicants until Board Approval activates them. "
+            "Board Approval records admission; Ledger Assignment then activates the member. "
             "Use Membership Status for later inactivation or reactivation."
         )
         if self.instance.pk and self.instance.gender not in Member.Gender.values:
@@ -325,49 +316,6 @@ class MemberForm(StyledModelForm):
         location_fields(self, "office_location")
         district_id = selected_id(self, "district")
         office_id = selected_id(self, "office_location")
-        if self.instance.pk:
-            self.fields.pop("maintenance_officer")
-            self.fields.pop("officer_epf")
-        else:
-            self.fields["maintenance_officer"].required = True
-            self.fields["officer_epf"].required = True
-            self.fields["maintenance_officer"].queryset = maintenance_officers()
-            self.fields["maintenance_officer"].label_from_instance = officer_label
-            self.fields["maintenance_officer"].help_text = (
-                "All active officers with a recorded EPF are listed. Selecting a lager assigns its officer automatically. Maintain this assignment in Master data → Lagers."
-            )
-        lagers = Lager.objects.select_related("zonal_office__district").filter(
-            Q(
-                is_active=True,
-                zonal_office__is_active=True,
-                zonal_office__district__is_active=True,
-            )
-            | Q(pk=self.instance.lager_id)
-        )
-        self.fields["lager"].queryset = (
-            lagers.filter(
-                zonal_office_id=office_id, zonal_office__district_id=district_id
-            )
-            if district_id and office_id
-            else lagers.none()
-        )
-        self.fields["lager"].empty_label = "Select a lager"
-        if not self.instance.pk:
-            lager = (
-                self.fields["lager"]
-                .queryset.select_related("maintenance_officer__ledger_profile")
-                .filter(pk=selected_id(self, "lager"))
-                .first()
-            )
-            if lager and lager.maintenance_officer_id:
-                self.initial["maintenance_officer"] = lager.maintenance_officer_id
-                profile = getattr(lager.maintenance_officer, "ledger_profile", None)
-                self.initial["officer_epf"] = profile.epf_number if profile else ""
-                if self.is_bound:
-                    self.data = self.data.copy()
-                    self.data[self.add_prefix("maintenance_officer")] = str(
-                        lager.maintenance_officer_id
-                    )
         if district_id:
             schools = schools.filter(district_id=district_id)
         office_id = selected_id(self, "office_location")
@@ -380,7 +328,6 @@ class MemberForm(StyledModelForm):
             "Selecting a department fills its location automatically."
         )
         self.fields["school"].error_messages["required"] = "Select a department."
-        self.fields["lager"].error_messages["required"] = "Select a lager."
         self.fields["district"].empty_label = "Select a branch"
         self.fields["full_name"].widget.attrs["autocomplete"] = "name"
         self.fields["phone_mobile"].widget.attrs["autocomplete"] = "tel"
@@ -421,27 +368,7 @@ class MemberForm(StyledModelForm):
                 "status",
                 "Use Membership Status to record a status change with a reason.",
             )
-        if not self.instance.pk and (lager := data.get("lager")):
-            if not lager.maintenance_officer_id:
-                self.add_error(
-                    "lager",
-                    "Configure this lager's Ledger Maintenance Officer and EPF in Master data before registering a member.",
-                )
-            else:
-                try:
-                    validate_master_officer(lager.maintenance_officer)
-                except forms.ValidationError as error:
-                    self.add_error("lager", " ".join(error.messages))
-                else:
-                    data["maintenance_officer"] = lager.maintenance_officer
         return data
-
-    def save(self, commit=True):
-        if not self.instance.pk:
-            self.instance._maintenance_officer = self.cleaned_data.get(
-                "maintenance_officer"
-            )
-        return super().save(commit=commit)
 
 
 class MigrationMemberForm(forms.Form):
@@ -517,13 +444,20 @@ class DistrictForm(StyledModelForm):
 class OfficeLocationForm(StyledModelForm):
     class Meta:
         model = OfficeLocation
-        fields = ["district", "name", "code", "address", "phone", "is_active"]
+        fields = ["district", "name", "code", "address", "phone", "email", "is_active"]
 
     def clean_code(self):
         return self.cleaned_data["code"].strip().upper()
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if (
+            self.is_bound
+            and self.instance.pk
+            and self.add_prefix("email") not in self.data
+        ):
+            self.data = self.data.copy()
+            self.data[self.add_prefix("email")] = self.instance.email
         self.fields["district"].queryset = District.objects.filter(
             Q(is_active=True) | Q(pk=self.instance.district_id)
         )

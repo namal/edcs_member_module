@@ -17,8 +17,13 @@ Including another URLconf
 
 from django.contrib import admin
 from django.urls import include, path
-from django.contrib.auth import views as auth_views
-from .views import WorkspaceLoginView, session_activity
+from .views import (
+    WorkspaceLoginView,
+    WorkspaceLogoutView,
+    WorkspacePasswordChangeView,
+    session_activity,
+    session_status,
+)
 
 handler404 = "config.views.page_not_found"
 
@@ -30,7 +35,13 @@ urlpatterns = [
         WorkspaceLoginView.as_view(),
         name="login",
     ),
-    path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("logout/", WorkspaceLogoutView.as_view(), name="logout"),
+    path(
+        "account/password/",
+        WorkspacePasswordChangeView.as_view(),
+        name="password_change",
+    ),
     path("session/activity/", session_activity, name="session_activity"),
+    path("session/status/", session_status, name="session_status"),
     path("", include("members.urls")),
 ]

@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+
+{% load static %}
+
+{% block content %}
+  {% include 'loans/nav.html' %}
+  <h1 class="page-title mb-6">{{ title }}</h1>
+  {% if migration %}
+    <p class="muted mb-5">
+      Enter verified original terms and the balance still owed. This records no new disbursement and creates no historical payments. Approval activates the remaining repayment schedule.
+    </p>
+  {% endif %}
+  {% if upload %}
+    <p class="muted mb-5">Review all rows before confirming. Every imported loan requires approval before collection.</p>
+    <a class="text-link" href="{% url 'loan_migration_template' %}">Download CSV template</a>
+  {% endif %}
+  <form method="post"
+        enctype="multipart/form-data"
+        class="form-section"
+        id="loan-form"
+        data-calculator="{% if calculator %}{% url 'loan_calculate' %}{% endif %}">
+    {% csrf_token %}{{ form.non_field_errors }}
+    {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+    <div class="form-grid">
+      {% for field in form.visible_fields %}
+        {% include 'components/field.html' with field=field %}
+      {% endfor %}
+    </div>
+    {% if calculator %}
+      <div class="alert mt-5" id="loan-preview" role="status" aria-live="polite">
+        Enter the loan terms to preview repayments.
+      </div>
+      <p class="field-help">
+        Amounts use decimal arithmetic. Each total is the rounded principal plus rounded interest. The final instalment reconciles the remaining balance. Reducing-balance loans use equal principal.
+      </p>
+    {% endif %}
+    <button class="btn btn-primary mt-5">
+      {% if upload %}
+        Validate and preview
+      {% else %}
+        Save
+      {% endif %}
+    </button>
+  </form>
+  {% if products %}{{ products|json_script:'loan-products' }}{% endif %}
+  {% if calculator or migration %}
+    <script src="{% static 'js/loans.js' %}" defer></script>
+  {% endif %}
+{% endblock %}

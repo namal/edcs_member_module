@@ -199,7 +199,7 @@ class BoardApproval(BoardHistory):
                     board_approval=batch,
                     member_id=pk,
                     previous_status=Member.Status.APPLICANT,
-                    updated_status=Member.Status.ACTIVE,
+                    updated_status=Member.Status.APPROVED,
                 )
                 item.save(force_insert=True)
                 items.append(item)
@@ -208,7 +208,7 @@ class BoardApproval(BoardHistory):
                 status=Member.Status.APPLICANT,
                 member_admitted_date__isnull=True,
             ).update(
-                status=Member.Status.ACTIVE,
+                status=Member.Status.APPROVED,
                 member_admitted_date=batch.board_approval_date,
                 updated_at=timezone.now(),
             )
@@ -216,20 +216,7 @@ class BoardApproval(BoardHistory):
                 raise ValidationError(
                     "Member admission changed concurrently. Please retry."
                 )
-            status_token = status_write.set(True)
-            try:
-                for item in items:
-                    # Registration has already assigned the member's permanent
-                    # ledger. Approval opens membership on that same ledger.
-                    ledger = item.member.ledgers.get(status="active")
-                    MemberActivePeriod.objects.create(
-                        member_id=item.member_id,
-                        ledger=ledger,
-                        started_at=batch.recorded_at,
-                        opened_by_board=item,
-                    )
-            finally:
-                status_write.reset(status_token)
+
         finally:
             ledger_actor.reset(actor_token)
             board_write.reset(token)
@@ -254,6 +241,20 @@ class BoardApprovalMember(BoardHistory):
                 fields=["board_approval", "member"], name="board_batch_member_unique"
             )
         ]
+
+    @property
+    def previous_status_label(self):
+        from .models import Member
+
+        return dict(Member.Status.choices).get(
+            self.previous_status, self.previous_status
+        )
+
+    @property
+    def updated_status_label(self):
+        from .models import Member
+
+        return dict(Member.Status.choices).get(self.updated_status, self.updated_status)
 
     def __str__(self):
         return f"{self.member} · {self.board_approval.board_approval_date}"

@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
 
 {% block content %}
-  <h1 class="page-title mb-5">Assign original ledger officer</h1>
+  <h1 class="page-title mb-5">Ledger Assignment</h1>
   <section class="form-section">
     <p class="muted mb-5">
-      Existing members already have original ledger pages. Assign the responsible officer without replacing their registration or financial history.
+      Only Board-approved members awaiting ledger assignment in your authorised zonal offices are listed. Assignment completes member activation. Historical ledger pages and financial records are retained.
     </p>
     <form method="get" class="flex flex-wrap gap-4">
       <select name="member"
@@ -20,9 +20,9 @@
       <button class="btn btn-secondary">Select member</button>
     </form>
   </section>
-  {% if ledger %}
+  {% if selected_member %}
     <section class="form-section">
-      <h2 class="section-title mb-5">{{ ledger.reference }} · {{ ledger.zonal_office }}</h2>
+      <h2 class="section-title mb-5">{{ selected_member.member_no }} · {{ selected_member.office_location }}</h2>
       <form method="post">
         {% csrf_token %}
         <input type="hidden" name="member" value="{{ selected_member.pk }}">
@@ -30,10 +30,11 @@
           <div class="alert message-error" role="alert">{{ form.non_field_errors }}</div>
         {% endif %}
         <div class="form-grid">
-          {% include 'components/field.html' with field=form.maintenance_officer %}
+          {% include 'components/field.html' with field=form.lager %}
+          {% include 'components/field.html' with field=form.ledger_number %}
           {% include 'components/field.html' with field=form.reason %}
         </div>
-        <button class="btn btn-primary mt-5" data-submit-label="Saving…">Assign original ledger officer</button>
+        <button class="btn btn-primary mt-5" data-submit-label="Saving…">Assign ledger &amp; activate member</button>
       </form>
     </section>
   {% endif %}

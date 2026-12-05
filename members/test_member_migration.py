@@ -274,7 +274,7 @@ class MemberMigrationTests(TestCase):
         self.assertEqual(member.status, Member.Status.APPLICANT)
         self.assertEqual(member.phone_mobile, "0771234567")
         self.assertIsNotNone(member.expected_retirement_date)
-        self.assertTrue(member.ledgers.exists())
+        self.assertFalse(member.ledgers.exists())
         self.assertIsNotNone(record.completed_at)
         self.assertRedirects(
             response,
@@ -296,8 +296,8 @@ class MemberMigrationTests(TestCase):
 
         record = self.import_record()
         with patch(
-            "members.transfer_services.initialize_member_ledger",
-            side_effect=ValidationError("Ledger initialization failed"),
+            "members.forms.MemberForm.save",
+            side_effect=ValidationError("Registration validation failed"),
         ):
             response = self.client.post(
                 reverse("member_migration_edit", args=[record.pk]),

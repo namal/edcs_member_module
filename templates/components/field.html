@@ -9,7 +9,14 @@
       <span class="field-requirement">(optional)</span>
     {% endif %}
   </label>
-  {{ field }}
+  {% if field.field.widget.input_type == 'password' %}
+    <div class="password-field">
+      {{ field }}
+      {% include 'components/password_toggle.html' with password_id=field.id_for_label password_label=field.label|lower %}
+    </div>
+  {% else %}
+    {{ field }}
+  {% endif %}
   {% if field.help_text %}<p class="field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
   {% if field.errors %}
     <div id="{{ field.auto_id }}_error" role="alert">

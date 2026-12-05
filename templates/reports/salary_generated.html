@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  <p class="eyebrow mb-2">Reports</p>
+  <h1 class="page-title mb-6">Zonal deduction previews</h1>
+  {% include 'reports/salary_nav.html' %}
+  <p class="muted mb-5">
+    Each office has its own reference, verification breakdown and payroll sheet. Review and finalise the sheets individually.
+  </p>
+  <section class="card">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Zonal office</th>
+          <th>Deduction month</th>
+          <th>Reference</th>
+          <th>Members</th>
+          <th>Total (Rs.)</th>
+          <th>Verification</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for report in reports %}
+          <tr>
+            <td>{{ report.office_snapshot.name }}</td>
+            <td>{{ report.month|date:'F Y' }}</td>
+            <td>{{ report.reference }}</td>
+            <td>{{ report.total_members }}</td>
+            <td>{{ report.grand_total|floatformat:'2g' }}</td>
+            <td>
+              <a class="text-link"
+                 href="{% url 'salary_deduction_report_detail' report.pk %}">Review deductions</a>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endblock %}

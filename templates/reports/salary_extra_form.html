@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  <p class="eyebrow mb-2">Reports / Salary deductions</p>
+  <h1 class="page-title mb-6">{{ title }}</h1>
+  {% include 'reports/salary_nav.html' %}
+  <form method="post" class="form-section">
+    {% csrf_token %}{{ form.non_field_errors }}
+    <div class="form-grid">
+      {% for field in form %}
+        {% include 'components/field.html' with field=field %}
+      {% endfor %}
+    </div>
+    <button class="btn btn-primary mt-5">Save deduction settings</button>
+  </form>
+{% endblock %}

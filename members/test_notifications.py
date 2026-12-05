@@ -85,7 +85,7 @@ class UserWelcomeEmailTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True) as callbacks:
             response = self.client.post(
                 reverse("access_user_edit", args=[user.pk]),
-                self.payload(username=user.username),
+                self.payload(username=user.username, password1="", password2=""),
             )
         self.assertRedirects(response, reverse("access_users"))
         user.refresh_from_db()

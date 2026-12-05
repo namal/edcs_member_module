@@ -17,3 +17,16 @@
     With no filters, select all applicants across all zonal offices. To approve an entire zonal office, filter by that office and select all. Otherwise, tick individual applicants below.
   </p>
 </section>
+
+<div class="mb-6 flex gap-3">
+  <button class="btn btn-secondary"
+          formnovalidate
+          formaction="{% url 'board_applicants_report' %}?{{ filter_query }}"
+          name="report_action"
+          value="print">Print selected applicants</button>
+  <button class="btn btn-secondary"
+          formnovalidate
+          formaction="{% url 'board_applicants_report' %}?{{ filter_query }}"
+          name="report_action"
+          value="pdf">Download selected PDF</button>
+</div>

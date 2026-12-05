@@ -112,13 +112,8 @@
             {% include 'components/field.html' with field=form.province %}
             {% include 'components/field.html' with field=form.province_short_name %}
             {% include 'components/field.html' with field=form.office_location %}
-            {% include 'components/field.html' with field=form.lager %}
             {% include 'components/field.html' with field=form.subdivision %}
             {% include 'components/field.html' with field=form.school wide=True %}
-            {% if form.maintenance_officer %}
-              {% include 'components/field.html' with field=form.maintenance_officer wide=True %}
-              {% include 'components/field.html' with field=form.officer_epf wide=True %}
-            {% endif %}
           </div>
           <p id="office-feedback"
              class="field-help"
@@ -225,7 +220,7 @@
           </span>
           <h3 class="text-sm font-semibold text-brand-700">Small details. Big difference.</h3>
           <p class="mt-3 text-xs leading-6 text-brand-700">
-            Department and lager are required. Type directly in the Department dropdown to find a department by name, location or code. Each option shows the department name, department location, zonal office and branch. Branch and zonal office narrow the list. Selecting a department fills its branch and zonal office automatically. Then choose a lager from that zonal office. Subdivision remains optional.
+            Department is required. Type directly in the Department dropdown to find a department by name, location or code. Selecting a department fills its branch and zonal office automatically. Subdivision remains optional. Complete Board Approval before assigning a ledger in Member Ledgers → Ledger Assignment.
           </p>
           <hr class="my-4 border-brand-100">
           <p class="text-xs leading-6 text-brand-700">

@@ -70,5 +70,32 @@
         </table>
       </div>
     {% endif %}
+    {% if balances.member_loans %}
+      <div class="overflow-x-auto">
+        <table class="data-table">
+          <caption class="px-6 pt-5 text-left font-semibold">Member loan obligations</caption>
+          <thead>
+            <tr>
+              <th>Loan / product</th>
+              <th>Principal owed</th>
+              <th>Interest owed</th>
+              <th>Recoveries</th>
+              <th>Total owed (LKR)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in balances.member_loans %}
+              <tr>
+                <td>{{ row.reference }} · {{ row.product_name }}</td>
+                <td>{{ row.principal }}</td>
+                <td>{{ row.interest }}</td>
+                <td>{{ row.charges }}</td>
+                <td>{{ row.total }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
   </section>
 {% endif %}

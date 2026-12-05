@@ -178,6 +178,16 @@ class MemberLedger(models.Model):
     officer_name = models.CharField(max_length=350, blank=True)
     officer_epf = models.CharField(max_length=30, blank=True)
     legacy_assignment_pending = models.BooleanField(default=False)
+    assignment_validated = models.BooleanField(default=False)
+    assigned_at = models.DateTimeField(null=True, blank=True)
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="validated_ledger_assignments",
+    )
+    assignment_issue = models.CharField(max_length=300, blank=True)
     registration_snapshot = models.JSONField(default=dict)
     location_snapshot = models.JSONField(default=dict)
     opening_balances = models.JSONField(default=dict)

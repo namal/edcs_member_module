@@ -56,6 +56,41 @@ def visible_logs(user):
             ).values("pk")
         )
     )
+    from .loan_access import loan_members
+
+    business = business.filter(
+        ~Q(
+            module__in=[
+                "loanaccount",
+                "loanrepayment",
+                "loandeductionbatch",
+                "salarydeductionreport",
+            ],
+            member_pk__isnull=False,
+        )
+        | Q(member_pk__in=loan_members(user).values("pk"))
+    )
+    from .loan_import import visible_batches
+
+    business = business.filter(
+        ~Q(source_model="members.loanmigrationbatch")
+        | Q(source_id__in=visible_batches(user).values("pk"))
+    )
+    from .salary_report_services import visible_reports
+    from .salary_report_models import SalaryReportSubmission
+
+    salary_reports = visible_reports(user).values("pk")
+    business = business.filter(
+        ~Q(source_model="members.salarydeductionreport")
+        | Q(source_id__in=salary_reports)
+    ).filter(
+        ~Q(source_model="members.salaryreportsubmission")
+        | Q(
+            source_id__in=SalaryReportSubmission.objects.filter(
+                report_id__in=salary_reports
+            ).values("pk")
+        )
+    )
     result = Q(pk__in=business.values("pk"))
     if user.has_perm("members.view_securityauditlog"):
         result |= Q(module__in=("users", "roles"))

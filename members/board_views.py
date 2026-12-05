@@ -39,7 +39,7 @@ def apply_board_decision(request, form, filters):
     else:
         messages.success(
             request,
-            f"{batch.total_members} applicants approved and activated; Board admission dates recorded.",
+            f"{batch.total_members} applicants approved; awaiting ledger assignment. Board admission dates recorded.",
         )
         return redirect(
             "board_approval_list"
@@ -130,6 +130,7 @@ def board_approval_create(request):
         {
             "section": "board_approvals",
             "title": "Record board approval",
+            "filter_query": request.GET.urlencode(),
             "form": form,
             "can_record": True,
             "eligible_count": form.fields["members"].queryset.count(),
@@ -161,3 +162,83 @@ def board_approval_detail(request, pk):
             **paginated(request, items.order_by("member__member_no")),
         },
     )
+
+
+@login_required
+def board_applicants_report(request):
+    from django.core.exceptions import PermissionDenied
+    from django.http import HttpResponse, HttpResponseBadRequest
+    from django.template.loader import render_to_string
+    from django.utils import timezone
+    from .board_forms import BoardApplicantReportForm
+
+    rows = BoardApproval.eligible_members(request.user, viewing=True)
+    source = request.GET
+    form = BoardApplicantReportForm(source)
+    if not form.is_valid():
+        return HttpResponseBadRequest(
+            "Correct the applicant report filters before printing."
+        )
+    rows = form.apply(rows)
+    selection = (
+        request.POST.getlist("members")
+        if request.method == "POST"
+        else request.GET.getlist("members")
+    )
+    action = request.POST.get("report_action", "")
+    all_matching = request.POST.get("approve_all") in ("on", "true", "1")
+    if all_matching and selection:
+        return HttpResponseBadRequest(
+            "Choose selected applicants or all matching applicants."
+        )
+    if selection:
+        try:
+            ids = {int(pk) for pk in selection}
+        except (ValueError, TypeError):
+            return HttpResponseBadRequest("Choose valid pending applicants.")
+        rows = rows.filter(pk__in=ids)
+        if set(rows.values_list("pk", flat=True)) != ids:
+            return HttpResponseBadRequest(
+                "Some selected members are no longer pending applicants."
+            )
+    elif request.method == "POST" and not all_matching:
+        return HttpResponseBadRequest(
+            "Select applicants or choose all matching applicants."
+        )
+    applicants = list(
+        rows.select_related("school", "district", "office_location").order_by(
+            "office_location__name", "member_no", "pk"
+        )
+    )
+    report_params = request.GET.copy()
+    report_params.pop("format", None)
+    if selection:
+        report_params.setlist("members", selection)
+    context = dict(
+        section="board_approvals",
+        title="Applicant list for Board of Directors",
+        applicants=applicants,
+        total=len(applicants),
+        generated_at=timezone.now(),
+        report_form=form,
+        generated_by=request.user.get_full_name() or request.user.username,
+        report_query=report_params.urlencode(),
+    )
+    pdf = request.GET.get("format") == "pdf" or action == "pdf"
+    if pdf:
+        from weasyprint import HTML
+
+        html = render_to_string(
+            "board_approvals/applicant_report.html",
+            {**context, "pdf": True},
+            request=request,
+        )
+
+        def deny_external_fetch(url, *args, **kwargs):
+            raise ValueError("The applicant report uses embedded styles only.")
+
+        payload = HTML(string=html, url_fetcher=deny_external_fetch).write_pdf()
+        response = HttpResponse(payload, content_type="application/pdf")
+        response["Content-Disposition"] = 'attachment; filename="board-applicants.pdf"'
+        return response
+    return render(request, "board_approvals/applicant_report.html", context)

@@ -1,0 +1,39 @@
+<nav class="space-y-1 px-4" aria-label="Main navigation">
+  <a class="nav-link {% if section == 'dashboard' %}active{% endif %}"
+     href="{% url 'dashboard' %}"
+     {% if section == 'dashboard' %}aria-current="page"{% endif %}>
+    <svg class="icon" aria-hidden="true">
+      <use href="#i-grid" />
+    </svg>
+    Overview
+  </a>
+  {% for group in sidebar_groups %}
+    <details class="sidebar-group {% if section in group.sections %}is-active{% endif %}"
+             data-sidebar-group="{{ group.key }}"
+             {% if section in group.sections %}open{% endif %}>
+      <summary class="sidebar-parent" aria-controls="sidebar-{{ group.key }}">
+        <svg class="icon" aria-hidden="true">
+          <use href="#i-{{ group.icon }}" />
+        </svg>
+        <span class="flex-1">{{ group.label }}</span>
+        <svg class="icon sidebar-chevron" aria-hidden="true">
+          <use href="#i-chevron" />
+        </svg>
+      </summary>
+      <ul id="sidebar-{{ group.key }}" class="sidebar-children">
+        {% for item in group.children %}
+          <li>
+            <a class="nav-link sidebar-child {% if section == item.section %}active{% endif %}"
+               href="{% url item.url %}"
+               {% if section == item.section %}aria-current="page"{% endif %}>
+              <svg class="icon" aria-hidden="true">
+                <use href="#i-{{ item.icon }}" />
+              </svg>
+              <span>{{ item.label }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endfor %}
+</nav>

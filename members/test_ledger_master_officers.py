@@ -55,13 +55,27 @@ class LedgerMasterOfficerTests(TestCase):
         data.update(overrides)
         return data
 
+    def activate_member(self, form):
+        from .board_models import BoardApproval
+        from .lifecycle import assign_member_ledger
+        from django.utils import timezone
+
+        member = form.save()
+        self.assertFalse(member.ledgers.exists())
+        BoardApproval.record(
+            actor=self.user,
+            member_ids=[member.pk],
+            board_approval_date=timezone.localdate(),
+        )
+        return assign_member_ledger(self.user, member.pk, self.lager)
+
     def test_all_active_officers_show_epf_and_name_before_location_selection(self):
         missing = get_user_model().objects.create_user("no-epf")
         inactive = get_user_model().objects.create_user(
             "inactive-officer", is_active=False
         )
         m.LedgerOfficerProfile.objects.create(user=inactive, epf_number="INACTIVE-EPF")
-        for form in (MemberForm(user=self.user), LagerForm(user=self.user)):
+        for form in (LagerForm(user=self.user),):
             ids = set(
                 form.fields["maintenance_officer"].queryset.values_list("pk", flat=True)
             )
@@ -69,8 +83,8 @@ class LedgerMasterOfficerTests(TestCase):
             self.assertNotIn(missing.pk, ids)
             self.assertNotIn(inactive.pk, ids)
         page = self.client.get(reverse("member_create"))
-        self.assertContains(page, "Second Officer")
-        self.assertContains(page, self.second.ledger_profile.epf_number)
+        self.assertNotIn("maintenance_officer", MemberForm(user=self.user).fields)
+        self.assertNotContains(page, 'id="id_maintenance_officer"')
 
     def test_registration_assigns_master_officer_without_javascript_or_officer_input(
         self,
@@ -82,7 +96,18 @@ class LedgerMasterOfficerTests(TestCase):
         data.pop("maintenance_officer")
         response = self.client.post(reverse("member_create"), data)
         self.assertEqual(response.status_code, 302)
-        ledger = m.MemberLedger.objects.get(member__member_no="M-001")
+        member = m.Member.objects.get(member_no="M-001")
+        self.assertFalse(member.ledgers.exists())
+        from .board_models import BoardApproval
+        from .lifecycle import assign_member_ledger
+        from django.utils import timezone
+
+        BoardApproval.record(
+            actor=self.user,
+            member_ids=[member.pk],
+            board_approval_date=timezone.localdate(),
+        )
+        ledger = assign_member_ledger(self.user, member.pk, self.lager)
         self.assertEqual(ledger.maintenance_officer_id, self.second.pk)
         self.assertEqual(ledger.officer_name, "Second Officer")
         self.assertEqual(ledger.officer_epf, self.second.ledger_profile.epf_number)
@@ -93,9 +118,9 @@ class LedgerMasterOfficerTests(TestCase):
             self.member_payload(maintenance_officer=self.first.pk), user=self.user
         )
         self.assertTrue(form.is_valid(), form.errors)
-        self.assertEqual(form.cleaned_data["maintenance_officer"], self.second)
+        self.assertNotIn("maintenance_officer", form.cleaned_data)
         self.assertEqual(
-            form.save().ledgers.get(status="active").maintenance_officer_id,
+            self.activate_member(form).maintenance_officer_id,
             self.second.pk,
         )
 
@@ -105,16 +130,32 @@ class LedgerMasterOfficerTests(TestCase):
         data = self.member_payload()
         m.Lager.objects.filter(pk=self.lager.pk).update(maintenance_officer=None)
         form = MemberForm(data, user=self.user)
-        self.assertIn("lager", form.errors)
-        self.assertIn("Master data", str(form.errors))
-        self.assertFalse(m.Member.objects.exists())
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertNotIn("lager", form.fields)
+        member = form.save()
+        self.assertFalse(member.ledgers.exists())
+        from .board_models import BoardApproval
+        from .lifecycle import assign_member_ledger
+        from django.utils import timezone
+        from django.core.exceptions import ValidationError
+
+        BoardApproval.record(
+            actor=self.user,
+            member_ids=[member.pk],
+            board_approval_date=timezone.localdate(),
+        )
+        with self.assertRaises(ValidationError):
+            assign_member_ledger(self.user, member.pk, self.lager)
 
     def test_inactive_assigned_officer_blocks_registration(self):
         self.second.is_active = False
         self.second.save()
         form = MemberForm(self.member_payload(), user=self.user)
-        self.assertFalse(form.is_valid())
-        self.assertIn("lager", form.errors)
+        self.assertTrue(form.is_valid(), form.errors)
+        from django.core.exceptions import ValidationError
+
+        with self.assertRaises(ValidationError):
+            self.activate_member(form)
 
     def test_master_requires_valid_profile_epf_on_create_and_update(self):
         no_epf = get_user_model().objects.create_user("missing-epf-officer")
@@ -150,7 +191,7 @@ class LedgerMasterOfficerTests(TestCase):
     def test_changing_master_does_not_rewrite_existing_member_responsibility(self):
         form = MemberForm(self.member_payload(), user=self.user)
         self.assertTrue(form.is_valid(), form.errors)
-        ledger = form.save().ledgers.get(status="active")
+        ledger = self.activate_member(form)
         self.lager.maintenance_officer = self.first
         self.lager.save()
         ledger.refresh_from_db()
@@ -159,7 +200,7 @@ class LedgerMasterOfficerTests(TestCase):
         form = MemberForm(data, user=self.user)
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(
-            form.save().ledgers.get(status="active").maintenance_officer_id,
+            self.activate_member(form).maintenance_officer_id,
             self.first.pk,
         )
 

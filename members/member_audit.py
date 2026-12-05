@@ -92,6 +92,13 @@ class MemberQuerySet(models.QuerySet):
                     if "member_admitted_date" in kwargs:
                         obj.member_admitted_date = kwargs["member_admitted_date"]
                     guard_status_change(obj)
+            if "lager" in kwargs or "lager_id" in kwargs:
+                from .lifecycle import guard_ledger_assignment
+
+                for obj in self.filter(pk__in=previous):
+                    value = kwargs.get("lager_id", kwargs.get("lager"))
+                    obj.lager_id = getattr(value, "pk", value)
+                    guard_ledger_assignment(obj)
             count = super().update(**kwargs)
             for member in self.model.objects.using(self.db).filter(pk__in=previous):
                 record_member_change(
@@ -111,6 +118,8 @@ class MemberQuerySet(models.QuerySet):
             raise ValidationError(
                 "Record admission dates using the Board Approval form."
             )
+        if set(fields).intersection({"lager", "lager_id"}):
+            raise ValidationError("Use Ledger Assignment to change the member ledger.")
         if "status" in fields:
             raise ValidationError("Use Membership Status approval for status changes.")
         return super().bulk_update(objs, fields, *args, **kwargs)

@@ -64,10 +64,33 @@ def guard_status_change(member):
         validate_admission_status(member)
         return
     validate_admission_status(member)
+    from .lifecycle import ledger_assignment_write, validated_ledgers
+
+    if (
+        member.status == m.Member.Status.ACTIVE
+        and not getattr(member, "_member_transfer", False)
+        and not validated_ledgers(member).exists()
+    ):
+        raise ValidationError(
+            {
+                "status": "Complete a validated ledger assignment before member activation."
+            }
+        )
+    if (
+        previous in (m.Member.Status.APPROVED, m.Member.Status.LEDGER_PENDING)
+        and member.status != previous
+    ):
+        if ledger_assignment_write.get() and member.status == m.Member.Status.ACTIVE:
+            return
+        raise ValidationError(
+            {
+                "status": "Complete Ledger Assignment to activate a Board-approved member."
+            }
+        )
     if previous == m.Member.Status.APPLICANT and member.status != previous:
         if (
             board_write.get()
-            and member.status == m.Member.Status.ACTIVE
+            and member.status == m.Member.Status.APPROVED
             and BoardApprovalMember.objects.filter(
                 member_id=member.pk,
                 board_approval__board_approval_date=member.member_admitted_date,
@@ -75,11 +98,20 @@ def guard_status_change(member):
         ):
             return
         raise ValidationError(
-            {"status": "Applicants must be activated through Board Approval."}
+            {
+                "status": "Applicants must complete Board Approval before ledger assignment."
+            }
         )
     if member.status == m.Member.Status.APPLICANT and previous != member.status:
         raise ValidationError(
             {"status": "An existing membership cannot be changed back to Applicant."}
+        )
+    if previous != member.status and member.status in (
+        m.Member.Status.APPROVED,
+        m.Member.Status.LEDGER_PENDING,
+    ):
+        raise ValidationError(
+            {"status": "Use the Board Approval and Ledger Assignment workflow."}
         )
     if status_write.get():
         return
@@ -114,7 +146,7 @@ def validate_admission_status(member):
         if member.status == m.Member.Status.APPLICANT:
             raise ValidationError(
                 {
-                    "status": "Use Board Approval to set the admission date and activate the Applicant together."
+                    "status": "Use Board Approval to set the admission date and approve the Applicant together."
                 }
             )
 

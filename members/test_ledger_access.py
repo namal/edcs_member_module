@@ -595,21 +595,26 @@ class LedgerAccessTests(TestCase):
             "status": "active",
         }
         response = self.client.post(reverse("member_create"), payload)
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("lager", response.context["form"].errors)
-        self.assertFalse(m.Member.objects.filter(member_no="ACL-NEW-MEMBER").exists())
-        payload["lager"] = self.own["lager"].pk
-        response = self.client.post(reverse("member_create"), payload)
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(
-            m.Member.objects.get(member_no="ACL-NEW-MEMBER").lager_id,
-            self.own["lager"].pk,
-        )
+        member = m.Member.objects.get(member_no="ACL-NEW-MEMBER")
+        self.assertIsNone(member.lager_id)
+        self.assertFalse(member.ledgers.exists())
 
     def move_member_to_other_lager(self):
         member = self.own["member"]
         member.lager = self.other["lager"]
-        member.save(update_fields=["lager"])
+        from .lifecycle import ledger_assignment_write
+
+        token = ledger_assignment_write.set(True)
+        try:
+            member._member_transfer = True
+            member.save(update_fields=["lager"])
+            member.ledgers.filter(status="active").update(
+                lager=member.lager, maintenance_officer=self.other["user"]
+            )
+        finally:
+            member._member_transfer = False
+            ledger_assignment_write.reset(token)
         return member
 
     def test_old_active_page_cannot_expose_a_member_after_lager_reassignment(self):

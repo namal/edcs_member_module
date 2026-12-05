@@ -136,7 +136,13 @@ class FinancialYearEndTests(TestCase):
             self.member.save()
         finally:
             status_write.reset(token)
-        self.assertEqual(self.close().account_count, 4)
+        self.assertEqual(
+            len(closing_preview(self.start, today=self.after_end)["rows"]), 4
+        )
+        with self.assertRaisesMessage(ValidationError, "Only Active Members"):
+            self.close()
+        self.assertFalse(m.FinancialYearClosing.objects.exists())
+        self.assertFalse(m.PaymentTransaction.objects.exists())
 
     def test_nonactive_member_interest_credit_is_blocked_without_partial_closing(self):
         from .status_models import status_write

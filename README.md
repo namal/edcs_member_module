@@ -13,7 +13,7 @@ python manage.py runserver
 
 Open **http://127.0.0.1:8000/**. Sign in with the initial administrator credentials saved in the local `.admin-credentials` file. Administrators land in the custom Tailwind control center at `/admin/`; other users land in their workspace. The panel uses the EDCS logo, burgundy and gold palette, and responsive navigation. Advanced Django administration is available at `/admin/django/`, including password changes at `/admin/django/password_change/`.
 
-Sessions expire after 15 minutes of inactivity and use cookies that expire when the browser closes. Set `SESSION_IDLE_TIMEOUT` in `.env` to change the inactivity limit in seconds, then restart Django. Keyboard, pointer, touch and scroll activity across open tabs keeps the session alive, including while filling in a form. Idle pages return to sign-in automatically; the server also rejects expired sessions when JavaScript is unavailable. Authenticated responses are marked as non-cacheable. Browsers configured to restore their previous session may restore session cookies after closing; the inactivity limit still applies. Closing a single tab does not sign out other open tabs.
+Sessions expire after 15 minutes of inactivity and use cookies that expire when the browser closes. Set `SESSION_IDLE_TIMEOUT` in `.env` to change the inactivity limit in seconds, then restart Django. Keyboard, pointer, touch and scroll activity across open tabs keeps the session alive, including while filling in a form. Idle pages return to sign-in automatically; the server also rejects expired sessions when JavaScript is unavailable. Authenticated responses are marked as non-cacheable. Browsers configured to restore their previous session may restore session cookies after closing; the inactivity limit still applies. Closing a single tab does not sign out other open tabs. Sign-out is confirmed by the server before other tabs are notified. Stale browser logout markers and CSRF-token changes do not sign out a live session. Background status checks and API polling do not reset the server-owned idle deadline.
 
 ## Legacy member CSV migration
 
@@ -115,77 +115,76 @@ All 25 Sri Lankan districts are provided as editable master records with provinc
 2. Open **Zonal offices → Add zonal office** and select its district. Add optional subdivisions under **Subdivisions**.
 3. Open **Departments** to add a department code and name, district, zonal office and optional subdivision. Filter departments by district or search by name/code. The District master links to department counts per district.
 4. Open **Lagers** and select a district, then one of its zonal offices. Add a lager name and unique code. A zonal office can have many lagers; each lager shows its registered member count with a link to those members. Zonal offices also link to their lager lists and the Add lager form.
-5. Open **Member directory → Register member**. Department and lager are mandatory. Type a department name or code directly in the **Department** combo to filter its alphabetical dropdown, then click a result or use the arrow keys and Enter to select it. Choosing a district narrows departments to that district; choosing a zonal office narrows them further. Clear the text or location selections to broaden the list. You can also select a department first to fill its district, full province name, short name, zonal office and optional subdivision from the saved relationships. Select a lager from the department’s zonal office. Changing the zone clears a lager from another zone. Department labels include the department name, full province name with its short name in parentheses, district, zonal office and subdivision when present.
+5. Open **Member directory → Register member**. Department and lager are mandatory. Type a department name or code directly in the **Department** combo to filter its alphabetical dropdown, then click a result or use the arrow keys and Enter to select it. Choosing a district narrows departments to that district; choosing a zonal office narrows them further. Clear the text or location selections to broaden the list. You can also select a department first to fill its district, full province name, short name, zonal office and optional subdivision from the saved relationships. Ledger assignment takes place in Member Ledgers after Board Approval. Department labels include the department name, full province name with its short name in parentheses, district, zonal office and subdivision when present.
 6. Enter the member information, including the required office address. Search and filter the directory, export records, or open a profile to edit and print it.
 
-## Member registration and Board Approval
+## Member registration, Board submission and ledger assignment
 
-Run `python manage.py migrate` to apply `0046_enforce_board_admission` after
-existing migrations. New registrations, including completed migration profiles,
-start as **Applicant** and appear automatically in the pending Board Approval
-queue. Registration still assigns the existing ledger and maintenance officer;
-active membership begins only after Board Approval. Incomplete imported profiles
-remain in their separate completion list.
+Run `python manage.py migrate` to apply `0047_staged_member_lifecycle`. Install the
+updated requirements: applicant PDF downloads use WeasyPrint and the host's Pango
+and font libraries. Sinhala fonts are supported when installed on the host.
 
-Open **Board Approvals** (`/board-approvals/`) for pending applicants and approval
-history. The dashboard immediately displays all undated applicants and provides
-selection checkboxes, a common Board Approval Date picker and **Apply Board
-Approval** for individual or bulk approval. The existing entry URL
-(`/board-approvals/new/`) uses the same approval service. Filter by department, district/branch, zonal office,
-member name/number and registration dates. **Approve all applicants matching these
-filters across every page** applies the current filters, including search.
+The lifecycle is **Registration → Applicant → Board Approval → Approved – Pending
+Ledger Assignment → Ledger Assignment → Fully Active Member**. No additional
+member-activation approval process is introduced.
 
-Grant **Board Approvals → View** to browse the central queue and history and
-**Add** to record decisions (`members.record_board_approval`). Board users can
-see and approve applicants across every department, branch, zonal office and
-ledger, including when they have no ledger assignments. This exception applies
-only inside Board Approval. Ordinary member pages, financial modules, reports and
-audit-log access retain their existing permissions and scope restrictions.
+Registration and Member Edit do not expose a ledger master, ledger number,
+maintenance officer or officer EPF assignment. New applicants have no ledger page
+and no Board Admission Date. Department and zonal-office registration access
+continues to follow the user's assigned branches and offices.
 
-`BoardApproval.record()` atomically locks eligible applicants, records the Board
-decision and member links, changes **Applicant → Active Member**, sets
-`member_admitted_date` to the Board approval date, and opens the member's active
-period on the existing ledger. It does not create another status request or
-approval process. The older `admit_date` registration/account date stays intact.
-Only pending applicants qualify; future dates, stale selections, duplicate
-admissions and changes/deletions of Board history are rejected. Concurrent
-submissions cannot approve the same member twice.
+**Board Approvals** (`/board-approvals/`) immediately shows all undated applicants
+across departments and zonal offices. Filters are optional. Board **View** grants
+central visibility and printing; Board **Add** (`members.record_board_approval`)
+grants approval. Other member and financial access restrictions remain in place.
 
-Each new approval retains its business approval date, recording timestamp,
-authorised user, and previous/updated member statuses. Member audit events also
-record the admission date and status transition. Historical Board records retain
-their original facts without invented status changes. Every member without a
-Board Admission Date is an Applicant, including legacy records incorrectly marked
-active, inactive, retired or approved. Migration `0046` corrects those statuses,
-closes invalid open membership periods with a system audit record, and preserves
-all financial transactions, ledger assignments and prior Board decisions. A new
-Board approval opens a fresh active period on the original ledger. Admission
-history permits a retained older decision plus a corrective approval, while member
-locking and the saved admission date prevent duplicate approvals. The database
-rejects any non-Applicant status with a missing admission date. The Board admission date and registration status are
-read-only in the registration form.
+Before approval, choose **Print / PDF applicant list**. Print all pending members,
+selected members, one zonal office or multiple zonal offices. **Print selected
+applicants** and **Download selected PDF** use the current selection or the
+all-matching checkbox. Printing does not require an admission date and changes no
+membership data. The A4 landscape report includes applicant details, workplace,
+total count, generated date and Board signature/decision sections.
 
-Financial entries, contributions, loan issues/repayments, withdrawals, opening
-balances and child-account transactions require an **Active Member** with a valid Board Admission Date. Forms and
-entry APIs enforce eligibility, and financial saves recheck persisted status
-under the existing member lock. Draft interest calculations and zero-interest
-year-end snapshots remain available for historical accounting; monetary interest
-postings require active membership. Existing records remain available for
-permitted historical viewing.
+After the Board decision, select applicants, enter the common Board Admission
+Date and choose **Apply Board Approval**. This records `member_admitted_date`,
+changes the status to **Approved – Pending Ledger Assignment**, audits the
+approving user/date/status transition and removes the members from the pending
+Board queue. Board Approval does not create a ledger or enable transactions.
+The existing `/board-approvals/new/` entry uses the same service.
 
-Existing permission management, historical approval hierarchy and decisions,
-ledger assignment, financial validations, period locks and duplicate-posting
-protection remain in place. Other authorised work uses the existing immediate
-processing rules. Membership Status continues to record inactivation and
-reactivation reasons and effective dates; future status changes remain scheduled.
-Applicants must use Board Approval for initial activation.
+Open **Member Ledgers → Ledger Assignment** (`/member-ledgers/new/`). Only
+Board-approved members awaiting assignment in the user's authorised zonal offices
+appear. The existing Member Ledgers page also shows this pending queue. Select a
+member and ledger master; optionally enter a unique member ledger number or let
+the system generate it. The master supplies its configured active maintenance
+officer and EPF. Retained historical ledger numbers and relationships cannot be
+replaced by this initial-assignment operation. Assignment uses existing ledger
+permissions and the existing approval checkpoint; it adds no new hierarchy.
+
+Validated assignment records its date, responsible user and officer history, then
+activates the member and opens the membership period. Financial saves and entry
+APIs recheck Active status, Board admission and a validated current ledger.
+Pending original-ledger approvals, invalid assignments, applicants, suspended and
+inactive members cannot post financial transactions. This includes repayments,
+interest postings and account transfers. Historical statements and draft interest
+calculations remain available under existing viewing permissions.
+
+Migration `0047` reviews legacy data without rewriting financial transactions or
+ledger identities. Undated members stay Applicants. Dated members with incomplete
+assignments await Ledger Assignment; retained pending ledger approvals stay
+pending. Valid existing assignments can retain Active membership, while existing
+inactivation/retirement restrictions remain intact. A ledger recorded without
+Board Approval is retained with an explicit review flag and cannot enable further
+transactions. Corrections and membership-period closures are audited. Old Board
+and ledger history remain protected, and duplicate approvals/assignments are
+prevented by the existing member locks and database uniqueness rules.
 
 ## Member Transfers and permanent ledgers
 
 Run `python manage.py migrate` to apply `0022_ledgerofficerprofile_memberledger_ledgerrecord_and_more`. Existing members receive original ledger references at their currently recorded zonal offices. Existing member and financial rows retain their IDs and values; ledger records archive their saved details. Previous unrecorded transfers cannot be reconstructed. No employee EPF or original officer is guessed: those ledger pages are marked **Officer assignment required** until an administrator records the responsible employee.
 
 1. In **Users & access**, enter the employee's **EPF number**, select their districts, and check their **Assigned zonal offices**. Multiple offices can be selected. EPF numbers are unique. Only active users with an EPF and matching office/district assignments can be chosen for ledger responsibility changes. Administrators grant **Member Ledgers** View/Add/Edit and **Member Transfers** View/Add independently. Permanent ledger/transfer histories have no Edit/Delete actions; ledger Edit means a recorded officer responsibility change.
-2. For an existing member, use **Member Ledgers → Assign original ledger officer**, or **Change officer**, to complete the original responsibility record. New workspace registrations use the **Ledger Maintenance Officer** configured on the selected **Lager** and automatically create their original ledger. The dropdown lists all active officers with a recorded EPF, including officers from other primary offices; their names and EPFs are displayed. The master assignment is revalidated on the server and does not grant the officer additional district permissions. Direct imports with no known officer remain flagged for assignment.
+2. Use **Member Ledgers → Ledger Assignment** after Board Approval to create or validate the original ledger. Registration creates no ledger page. Assignment uses the **Ledger Maintenance Officer** configured on the selected **Lager**; **Change officer** maintains responsibility on an already validated ledger. The dropdown lists all active officers with a recorded EPF, including officers from other primary offices; their names and EPFs are displayed. The master assignment is revalidated on the server and does not grant the officer additional district permissions. Direct imports with no known officer remain flagged for assignment.
 3. Open **Member Transfers → Transfer member**, or use the member profile's **Transfer member** action. Select the existing member, review their current ledger/officer, then select the receiving district, zonal office, department/school, lager, optional subdivision, maintenance officer, effective date and reason. The operator needs assigned access to both source and destination districts and zonal offices, plus the source member's assigned ledger. School changes within the same zone can also use this workflow.
 4. Transfers default to today. Earlier dates are allowed only on/after the current page's opening and latest recorded activity; future dates and conflicting/stale submissions are rejected. Later transfers must be after the previous transfer date. Existing same-day activity stays on its original page; subsequent postings use the new page, distinguished by permanent references and recorded timestamps.
 5. Completing a transfer locks the member while closing the original page, freezing its balances and member information, creating the linked receiving page, recording the new officer and saving the transfer history atomically. Member/child/account/loan IDs, registration identifiers, plans, transactions, loan cycles and financial rules remain intact. Carried amounts are ledger snapshots, not duplicate transactions or replacement member opening-balance records.
@@ -333,7 +332,7 @@ python manage.py runserver
 
 ## Member information
 
-District, derived province, zonal office, required department and lager, optional subdivision, member number, computer number, full name, monthly salary in LKR, office and private addresses, office/mobile/home phone numbers, admission date, gender, NIC number, and Applicant/Active Member/Inactive/Retired membership statuses are supported. Office address is required. Department and lager are required for member registration and updates. Computer number, office/home phones and subdivision are optional. A department with a subdivision can be selected even when the member’s subdivision is left blank.
+District, derived province, zonal office, required department, optional subdivision, member number, computer number, full name, monthly salary in LKR, office and private addresses, office/mobile/home phone numbers, admission date, gender, NIC number, and Applicant/Active Member/Inactive/Retired membership statuses are supported. Office address is required. Department is required for member registration and updates. Ledger fields are excluded; assignment follows Board Approval. Computer number, office/home phones and subdivision are optional. A department with a subdivision can be selected even when the member’s subdivision is left blank.
 
 The hierarchy is **District → Zonal office → Lager → Members**. A lager has a name, globally unique code and a required zonal office; its district is derived from that office. Lager names must be unique within a zone and may repeat in different zones. Department and lager selections are mandatory in member forms and model validation. Registration limits lagers to the selected zonal office and rejects mismatched assignments on the server. The Lager master supports district, zone and name/code filters. Member directory zone filters narrow the lager choices, and CSV exports follow the same member filters. Lagers with members cannot change zone or be deleted. Inactive lagers remain available only for existing assignments during editing. Each zonal office also has subdivisions. A department belongs to a district and zonal office, with an optional subdivision. The member form derives district and zonal office from the selected department. Existing inactive selections remain available when editing historical records. Zonal offices, subdivisions and departments with linked records cannot move to a conflicting parent. Linked master records are protected against deletion; mark them inactive to retain history. The existing `OfficeLocation` database model and `/offices/` URLs are retained to preserve existing references, with “Zonal office” used in the interface and exports.
 
@@ -424,13 +423,13 @@ This setting only locks plan configuration. Higher/lower receipts can still be a
 
 Non-administrators need an assigned Lager, a valid EPF, the relevant module permission, and assigned access to both its district and zonal office. Missing any assignment or the EPF means no member/financial access. Staff status, broad module permissions and historical individual officer responsibility do not bypass this restriction. Administrators retain full access. Shared lookup data for an authorized transfer destination does not grant access to that destination's members.
 
-The boundary applies to member/child directories and detail URLs, registration and edit dropdowns, opening balances, plans, statements, debit/credit entries, child deposits, contribution receipts and allocations, loans/repayments/withdrawals/settlements, interest calculations/posting, reports, CSV exports and dashboard member totals. Posting services and request-context model writes recheck current ownership; changing the Lager assignment or moving a member takes effect in existing sessions. EPFs cannot be removed and assigned officers cannot be deactivated through user administration until their ledger masters are reassigned.
+Unassigned applicants and approved members can be registered/reviewed within the user’s authorised branches and zonal offices. After ledger assignment, ordinary member and financial access continues to require the assigned ledger. The boundary applies to member/child directories and detail URLs, registration and edit dropdowns, opening balances, plans, statements, debit/credit entries, child deposits, contribution receipts and allocations, loans/repayments/withdrawals/settlements, interest calculations/posting, reports, CSV exports and dashboard member totals. Posting services and request-context model writes recheck current ownership; changing the Lager assignment or moving a member takes effect in existing sessions. EPFs cannot be removed and assigned officers cannot be deactivated through user administration until their ledger masters are reassigned.
 
 As configured for this system, **only Administrators may access historical approval requests for other users' ledgers**. Member-linked requests retain their source Lager/member identity. Historical pending requests also require current member access. Old requests cannot be executed; use the normal activity forms for new changes. Completed audit history and frozen original ledger pages remain available to the authorized source/receiving Lager owners; receiving-office updates do not expose current foreign-member data through historical filters or transfer labels.
 
 Apply migration `0025_lager_maintenance_officer`, then open **Master data → Lagers**. Select a Ledger Maintenance Officer; all active users with a valid recorded EPF are available. The officer dropdown includes EPF and name, and the required EPF field is filled from the officer profile. Master creation/editing, including advanced Django administration, cannot save without an active officer and their EPF. Configure missing EPFs in **Users & access**. No EPF values or master assignments are guessed for existing data.
 
-On **Register member**, selecting the lager fills its officer and EPF automatically. The server uses the saved master assignment even when JavaScript is unavailable or a submitted officer is changed. An unassigned legacy lager must be configured before a new member can be registered against it. Changing the master immediately changes access for all its existing members and supplies the officer for new registrations; existing member-ledger officer snapshots and handover history remain intact. **Member Ledgers → Change officer** records individual responsibility history and does not grant access to another user's Lager.
+On **Ledger Assignment**, selecting the lager uses its configured officer and EPF. The server validates the master and officer before activation. Registration does not require or expose a ledger assignment. An unassigned master must be configured before assigning an approved member to it. Changing the master immediately changes access for its assigned members and supplies the officer for later ledger assignments; existing member-ledger officer snapshots and handover history remain intact. **Member Ledgers → Change officer** records individual responsibility history and does not grant access to another user's Lager.
 
 ## Member details and audit history
 
@@ -508,14 +507,14 @@ The entry screen shows child accounts and their balances separately from member 
 
 The supplied `models(1).py` was compared with this application. Existing tables and ledger IDs are retained. The reference names map to the current implementation as follows:
 
-| Reference model | Application model / behavior |
-| --- | --- |
-| Branch / ZonalOffice / SubDivision | District (labelled Branch) / OfficeLocation / Subdivision |
-| DepartmentType / Department | DepartmentType / School (labelled Department) |
-| AccountType / SubAccount | AccountType / PaymentType; `SubAccount` is a public alias preserving existing foreign keys |
-| InterestFrequency | Subaccount frequency, interval count/unit, or start/end date fields with database validation |
-| ContributionTemplate / ContributionTemplateItem | PaymentPlanTemplate / PaymentPlanTemplateAmount |
-| MemberContributionPlan / MemberContributionItem | PaymentPlan / PaymentPlanAmount; amounts and fixed flags are copied on assignment |
+| Reference model                                      | Application model / behavior                                                                                        |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Branch / ZonalOffice / SubDivision                   | District (labelled Branch) / OfficeLocation / Subdivision                                                           |
+| DepartmentType / Department                          | DepartmentType / School (labelled Department)                                                                       |
+| AccountType / SubAccount                             | AccountType / PaymentType; `SubAccount` is a public alias preserving existing foreign keys                          |
+| InterestFrequency                                    | Subaccount frequency, interval count/unit, or start/end date fields with database validation                        |
+| ContributionTemplate / ContributionTemplateItem      | PaymentPlanTemplate / PaymentPlanTemplateAmount                                                                     |
+| MemberContributionPlan / MemberContributionItem      | PaymentPlan / PaymentPlanAmount; amounts and fixed flags are copied on assignment                                   |
 | User, ledger assignment, transfers, lifecycle, audit | Existing Django users, officer profiles, permanent ledgers, transfers, membership-status records, and audit history |
 
 The reference file's alternate custom user model and registration-approval design are not installed over the existing application workflows.
@@ -532,7 +531,50 @@ The gender lookup table is removed; **Titles** is the new configurable master. M
 
 Apply the schema/data updates with `.venv/bin/python manage.py migrate`. Migrations `0042` and `0043` seed titles, department types, parent account types, generated identity display fields, and the source of linked historical postings. Existing account balances and transaction IDs are preserved.
 
-
 ### Main/payable integrity and migration 0044
 
 Payable account types require a main deposit type. Every generated payable subaccount has a protected `payable_for` foreign key to its main deposit subaccount and must match its branch and parent type. The existing forward links are retained and backfilled into this reverse relationship. Existing links cannot be detached or reassigned, even by turning off automatic creation. PostgreSQL constraint triggers also protect these relationships against direct SQL/bulk writes, and immutable-history triggers protect posted quarterly snapshots and their transactions. Existing posted annual calculations and journal entries are retained without recalculation or new quarterly postings for those same periods. Inconsistent orphan relationships stop the migration for review rather than being deleted or guessed.
+
+### Loan Master, member loans and opening balances
+
+Use **Master data → Loan Master** to configure each product's code, default principal, months, rate and monthly/annual frequency, flat/reducing calculation, eligibility options and active status. Reducing loans use equal principal: interest is calculated on each month's opening principal and payments decrease over time. Amounts use decimal arithmetic; monthly totals equal their rounded principal and interest components, and the final instalment reconciles the balance. For LKR 200,000 over 24 months at 8% annual flat interest, the first monthly payment is **LKR 9,666.66**. The final payment includes the rounding remainder.
+
+Use **Member Loans → Assign loan** for members who have completed Board Approval and validated Ledger Assignment. The member selector shows the current ledger number. Select a product, customise the amount or months, review the preview and save a draft. Submit the draft, record loan approval, then post the approved disbursement. Existing configured loan approval levels are snapshotted at submission and enforce their assigned approvers and self-approval rules. Where no hierarchy applies, a user with **Approve member loans and opening balances** permission makes the loan decision. Product changes affect future assignments; each loan retains its own agreed terms and product snapshot.
+
+Grant the relevant Loan Master, Member Loans, Loan Receipts, Existing Loan Migration and Monthly Loan Deduction permissions in **Users & access / Roles**. Separate permissions control approval, disbursement, rate overrides, rescheduling and settlement-interest waivers. Ordinary branch, zonal office and ledger ownership restrictions apply throughout the loan module. A rate override remains subject to loan approval. Active terms require a rescheduling request and approval; earlier schedules and receipts remain available in the loan history. Rescheduling retains unpaid due interest and approved recoveries, and recalculates future interest on the remaining principal.
+
+Use **Existing Loan Migration → Enter verified opening balance** for manual entry, or **Import CSV / XLSX** to download the column template, upload and review all row errors. Each row represents one existing loan. Supply the original contract and verified principal, interest, remaining months and contractual monthly amounts. The original issue date may be blank when unknown. `ledger_number` may be blank to use the current validated assignment; a supplied number must match that assignment. Use ISO dates (`YYYY-MM-DD`), unformatted decimal amounts, `annual`/`monthly` and `flat`/`reducing`. Spreadsheet formulas are rejected; upload verified values. Files are limited to 2 MB and 1,000 loans. Every row must validate before confirmation; a failed import creates no loans. Reconfirming an imported file is idempotent.
+
+Imported loans await loan approval. Approval creates only the remaining schedule and opening obligation, with a ledger audit record; it creates no new disbursement and no invented historical receipts. For an original LKR 300,000 / 18-month loan with eight instalments left, opening principal 133,333.33, opening interest 16,000.00 and monthly principal/interest 16,666.67/2,000.00, the system generates instalments 11–18 and reconciles the final principal to 16,666.64. Verified overdue amounts are carved out of the earliest remaining contractual instalments and retained as arrears within the same opening balance.
+
+Use **Monthly Loan Deductions → Generate deduction sheet** for a month and assigned zonal office. The sheet shows each member's computer number, current ledger, individual loans and dynamic product totals, and provides summary/detail CSV exports. It retains one deduction instruction per instalment. Generating again adds newly eligible instructions to the same monthly zonal sheet; previously generated unpaid instructions stay in their source sheet. Every user sees only members within their access. Generation and export leave loan balances and received amounts unchanged.
+
+On the loan detail page, **Record actual received repayment** requires confirmation that money was received and reconciled. The receipt is allocated to the earliest unpaid instalment, interest then approved recoveries then principal. Partial payments retain their outstanding amounts; additional payments and early settlement follow the saved product rules. A configured future-interest settlement waiver requires its separate permission. Zero outstanding principal, interest and charges settles the loan and ends further deductions. Suspension stops collection instructions while retaining the debt. Member inactivity also retains the debt and blocks financial writes until the member is eligible again. Ledger transfers retain loan obligations and the original financial records.
+
+Loan schedules, approval decisions, postings and receipt allocations are retained for audit. Posting operations use transaction locks and unique operation keys to prevent repeated financial postings. The existing fixed-deposit secured-loan workflow remains available. `members.loan_services.generate_deductions` and `deduction_matrix` provide the service boundary for future combined salary deductions.
+
+Run loan tests with `.venv/bin/python manage.py test members.test_loans --noinput`. Run the real Chrome workflow with `.venv/bin/python tests/run_loans_ui.py`; it uses a disposable database and verifies assignment, approval, disbursement, deduction preparation, received repayments and responsive layout.
+
+### Navigation and loan record access
+
+The left sidebar groups permitted modules under collapsible **Membership**, **Deposits**, **Payments & contributions**, **Loans**, **Reports**, **Organisation**, **Account setup** and **Administration** menus. Empty categories are hidden, the current page's category opens automatically, and menu headings support keyboard activation and mobile navigation. Links continue to follow the user's module permissions, including create-only and loan-approval roles.
+
+For ordinary users, member loan records require the intersection of module permission, assigned branch, assigned zonal office and current ledger ownership. Loan lists, details, financial postings, selectors, deduction sheets, CSV exports and member-linked loan audit records follow that scope. A zonal-office assignment alone does not grant access to other ledgers in the office. Users can work across multiple assigned offices and ledgers; administrators retain full access. Existing loans follow the member's current ledger ownership after transfer. Registration's visibility exception for unassigned applicants does not grant access to any retained loan records. Board Approval retains its separate, centralised applicant visibility.
+
+### Monthly Salary Deduction Report
+
+Open **Reports → Monthly Salary Deduction Report → Generate Report**. Select the year, month and optional district, departments or member, then choose one or more assigned zonal offices. Each office receives its own preview and reference. The report uses each member's saved payment-plan amounts, the unpaid portions of current loan instalments due in the selected month, and effective additional deductions. Master-template defaults are never substituted for member-specific amounts. Settled, cancelled and suspended loans are excluded. Only fully active members with a valid Board Admission Date and validated ledger assignment can be included.
+
+Users need the report's View and Generate permissions. Separate permissions control **Finalise salary deduction reports**, **Submit and email salary deduction reports**, and **Manage additional salary deductions and deduction types**; grant them through Users & access / Roles. Report access follows the existing assigned branch, zonal-office and current ledger boundaries. A sheet containing members outside a user's current access cannot be opened or exported as a partial version of the original official reference.
+
+Use **Additional deductions** within the report to configure deduction types and member-specific amounts. Recurring deductions apply once in every month intersecting their effective date range; one-time deductions apply only in their effective month. Overlapping entries of the same type for the same member are rejected. Deactivate records to stop future deductions while retaining their history. Previously finalised sheets retain the original amounts and source breakdowns.
+
+Review the internal account, loan and additional-deduction breakdown and verify every Computer Number (the member's payroll EPF number). Finalisation is blocked for missing Computer Numbers, changed source data and duplicate member/month instructions. Generate a fresh preview after changing a member plan, repayment schedule or additional deduction. Finalised member-wise amounts, office details and totals are retained. A member can appear in only one finalised salary sheet per month; previously finalised members are excluded from subsequent previews.
+
+**Preview / Print Report**, **Download PDF**, **Export Excel** and **Export CSV** produce a single-office payroll schedule with the department, Computer Number, member name and final deduction amount only. Drafts are visibly identified. A4 PDF output repeats the table header, numbers pages and includes grand totals and Prepared By / Checked By / Authorised By signature areas. Each office has a separate export to prevent mixing office submissions.
+
+For **Send via Email**, configure the recipient in **Organisation → Zonal offices → Edit → Email address** and retain the application's existing SMTP configuration. The application reads that office's current master email address and attaches only its finalised PDF. Delivery status and recipient are retained in submission history. Duplicate successful or pending sends are prevented; failed sends can be retried, while uncertain delivery must be checked before another submission. A physical submission can be recorded separately. No live emails are sent by the automated tests; those use the local-memory mail backend.
+
+Generating, finalising, printing, exporting or submitting the report creates no deposit credits, loan repayments, receipt transactions, General Ledger entries or ledger events. Receive and reconcile the actual salary contributions separately through the existing financial workflows. Run `.venv/bin/python manage.py test members.test_salary_reports --noinput` for calculations, scope, snapshots, exports, email isolation and concurrency checks; `.venv/bin/python tests/run_salary_report_ui.py` exercises the real report workflow in Chrome with a disposable database.
+
+The session workflow can be checked in real Chrome with `.venv/bin/python tests/run_session_ui.py`. It uses a disposable database and verifies stale-marker recovery, manual logout, a fresh login, active typing across tabs and idle expiry without redirect loops.

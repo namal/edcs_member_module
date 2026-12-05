@@ -70,7 +70,7 @@
             <td class="px-6 py-4">{{ batch.board_approval_date|date:'d M Y' }}</td>
             <td class="px-6 py-4">
               {% if item.previous_status %}
-                {{ item.previous_status|title }} → {{ item.updated_status|title }} Member
+                {{ item.previous_status_label }} → {{ item.updated_status_label }}
               {% else %}
                 Historical admission; status change not recorded
               {% endif %}

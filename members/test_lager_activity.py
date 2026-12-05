@@ -414,8 +414,21 @@ class LagerActivityTests(TestCase):
             code="TRANSFER-L",
             maintenance_officer=self.user,
         )
-        self.member.lager = other
-        self.member.save()
+        from .transfer_services import transfer_member
+
+        transfer_member(
+            self.user,
+            member_pk=self.member.pk,
+            expected_ledger_pk=self.member.ledgers.get(status="active").pk,
+            office=self.member.office_location,
+            lager=other,
+            school=self.member.school,
+            subdivision=None,
+            officer=self.user,
+            effective_date=timezone.localdate(),
+            reason="Move the member and retained financial history to the receiving ledger",
+        )
+        self.member.refresh_from_db()
         self.assertFalse(self.report().context["page_obj"])
         moved = self.client.get(self.url(lager=other))
         self.assertContains(moved, self.child.name)

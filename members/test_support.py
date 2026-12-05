@@ -32,12 +32,26 @@ def assign_member_ledgers(user, members):
                     "name": f"Fixture ledger {user.pk}/{member.office_location_id}"
                 },
             )
-            Member.objects.filter(pk=member.pk).update(lager=lager)
+            from .lifecycle import ledger_assignment_write
+
+            token = ledger_assignment_write.set(True)
+            try:
+                Member.objects.filter(pk=member.pk).update(lager=lager)
+            finally:
+                ledger_assignment_write.reset(token)
             MemberLedger.objects.filter(member=member, status="active").update(
                 lager=lager
             )
             member.lager = lager
         assign_lagers(user, [member.lager])
+        from django.utils import timezone
+
+        MemberLedger.objects.filter(member=member, status="active").update(
+            legacy_assignment_pending=False,
+            assignment_validated=True,
+            assigned_at=timezone.now(),
+            assigned_by=user,
+        )
 
 
 def officer_for(office):
@@ -95,6 +109,21 @@ def legacy_member(**kwargs):
         kwargs.setdefault(
             "member_admitted_date", kwargs.get("admit_date") or date(2020, 1, 1)
         )
+    if kwargs["status"] != Member.Status.APPLICANT:
+        office = kwargs.get("office_location")
+        lager = kwargs.get("lager")
+        if not lager:
+            lager, _ = Lager.objects.get_or_create(
+                zonal_office=office,
+                code=f"LEGACY-{office.pk}",
+                defaults={"name": f"Legacy fixture ledger {office.pk}"},
+            )
+            kwargs["lager"] = lager
+        lager.refresh_from_db()
+        if not lager.maintenance_officer_id:
+            officer = officer_for(office)
+            Lager.objects.filter(pk=lager.pk).update(maintenance_officer=officer)
+            lager.refresh_from_db()
     token = status_write.set(True)
     board_token = board_write.set(True)
     try:
