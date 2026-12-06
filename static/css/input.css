@@ -424,9 +424,13 @@
     stroke-linejoin: round;
   }
   .btn {
-    @apply inline-flex min-h-11 max-w-full shrink-0 self-start items-center justify-center gap-2 rounded-lg border border-transparent px-4 py-2.5 text-center text-sm font-semibold leading-5;
+    @apply inline-flex min-h-11 max-w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent px-4 py-2.5 text-center text-sm font-semibold leading-5;
+    height: fit-content;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  #main-content form[method='get'] > .btn {
+    min-height: 52px;
   }
   .form-actions {
     display: flex;
@@ -649,8 +653,38 @@
   .form-grid > label > .field-input {
     margin-top: 8px;
   }
+  .form-grid > .btn {
+    align-self: end;
+  }
   .password-field {
     position: relative;
+  }
+  .month-field {
+    position: relative;
+  }
+  .month-display {
+    padding-right: 3.5rem;
+  }
+  .month-toggle {
+    @apply absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100;
+  }
+  .month-panel {
+    @apply fixed z-50 rounded-xl border border-slate-300 bg-white p-4 shadow-lg;
+  }
+  .month-panel[hidden] {
+    display: none;
+  }
+  .month-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    margin-top: 12px;
+  }
+  .month-option {
+    @apply min-h-11 rounded-md px-2 py-2 text-sm font-medium text-slate-800 hover:bg-brand-50;
+  }
+  .month-option[aria-pressed='true'] {
+    @apply bg-brand-600 text-white;
   }
   .password-field .field-input {
     padding-right: 3.5rem;

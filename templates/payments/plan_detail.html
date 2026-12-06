@@ -13,7 +13,7 @@
         <p class="muted mt-2">Copied from {{ plan.source_template_name }} · Amounts belong to this member's plan.</p>
       {% endif %}
     </div>
-    <div class="flex gap-2">
+    <div class="flex flex-wrap gap-2">
       {% if perms.members.add_paymenttransaction %}
         <a class="btn btn-primary"
            href="{% url 'contribution_create' %}?member={{ plan.member_id }}">Receive contribution</a>

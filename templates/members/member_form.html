@@ -93,7 +93,7 @@
         data-location-url="{% url 'location_options' %}"
         data-today="{{ today|date:'Y-m-d' }}">
     {% csrf_token %}
-    <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_260px]">
+    <div class="grid grid-cols-1 gap-6">
       <div class="min-w-0">
         <section class="form-section">
           <div class="flex items-center gap-3">
@@ -139,7 +139,10 @@
             {% include 'components/field.html' with field=form.full_name wide=True %}
             {% include 'components/field.html' with field=form.short_name wide=True %}
             {% include 'components/field.html' with field=form.compare_name wide=True %}
-            <p class="muted" data-name-comparison role="status" aria-live="polite"></p>
+            <p class="muted sm:col-span-2"
+               data-name-comparison
+               role="status"
+               aria-live="polite"></p>
             {% include 'components/field.html' with field=form.nic_no %}
             {% include 'components/field.html' with field=form.retirement_age %}
             {% include 'components/field.html' with field=form.expected_retirement_date %}

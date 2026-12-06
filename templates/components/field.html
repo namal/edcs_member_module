@@ -14,6 +14,8 @@
       {{ field }}
       {% include 'components/password_toggle.html' with password_id=field.id_for_label password_label=field.label|lower %}
     </div>
+  {% elif field.field.widget.input_type == 'month' %}
+    {% include 'components/month_picker.html' %}
   {% else %}
     {{ field }}
   {% endif %}

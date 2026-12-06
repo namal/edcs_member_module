@@ -169,14 +169,24 @@
       <input type="hidden" name="action" value="disburse">
       <input type="hidden" name="operation_key" value="{{ operation_key }}">
       <h2 class="section-title">Post approved disbursement</h2>
+      <p class="field-help mt-3">
+        This loan is approved, but no disbursement has been posted. Enter the actual disbursement date and click Disburse loan to create the repayment schedule. Then generate the monthly deductions again.
+      </p>
       <div class="form-grid mt-4">
         <label>
           Disbursement date
           <input class="field-input"
                  name="day"
                  type="date"
-                 max="{{ today|date:'Y-m-d' }}"
+                 min="{{ loan.approval_date|date:'Y-m-d' }}"
+                 max="{{ disbursement_latest|date:'Y-m-d' }}"
+                 aria-describedby="disbursement-date-help"
                  required>
+          <span class="field-help" id="disbursement-date-help">
+            Allowed dates: {{ loan.approval_date|date:'j F Y' }} to {{ disbursement_latest|date:'j F Y' }}.
+            The date must be on or after approval and on or before the first repayment date, and cannot be in the future.
+            If these dates are incorrect, use Return to draft under Loan status action to correct the loan and obtain approval again.
+          </span>
         </label>
         <label>
           Financial reference

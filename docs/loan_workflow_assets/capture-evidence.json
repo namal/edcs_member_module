@@ -1,0 +1,113 @@
+{
+  "capturedOn": "2026-12-06",
+  "trainingRecords": true,
+  "screenshots": [
+    {
+      "file": "01-loan-master-form.png",
+      "path": "/loan-master/new/",
+      "width": 1023,
+      "height": 680
+    },
+    {
+      "file": "02-loan-master-list.png",
+      "path": "/loan-master/",
+      "width": 1038,
+      "height": 520
+    },
+    {
+      "file": "03-assign-member-loan.png",
+      "path": "/loans/new/",
+      "width": 1023,
+      "height": 650
+    },
+    {
+      "file": "04-repayment-preview.png",
+      "path": "/loans/new/",
+      "width": 900,
+      "height": 78
+    },
+    {
+      "file": "05-draft-loan.png",
+      "path": "/loans/1/",
+      "width": 1023,
+      "height": 650
+    },
+    {
+      "file": "06-loan-approval.png",
+      "path": "/loans/1/",
+      "width": 943,
+      "height": 306
+    },
+    {
+      "file": "07-approved-disbursement.png",
+      "path": "/loans/1/",
+      "width": 943,
+      "height": 238
+    },
+    {
+      "file": "08-active-loan.png",
+      "path": "/loans/1/",
+      "width": 1023,
+      "height": 650
+    },
+    {
+      "file": "09-combined-salary-report-form.png",
+      "path": "/reports/salary-deductions/new/",
+      "width": 1023,
+      "height": 650
+    },
+    {
+      "file": "10-combined-salary-preview.png",
+      "path": "/reports/salary-deductions/1/",
+      "width": 1263,
+      "height": 260
+    },
+    {
+      "file": "11-monthly-deductions-form.png",
+      "path": "/loan-deductions/new/",
+      "width": 1038,
+      "height": 491.5
+    },
+    {
+      "file": "12-loan-deduction-sheet.png",
+      "path": "/loan-deductions/1/",
+      "width": 1023,
+      "height": 520
+    },
+    {
+      "file": "13-actual-repayment.png",
+      "path": "/loans/1/",
+      "width": 943,
+      "height": 500.5
+    },
+    {
+      "file": "14-paid-instalment.png",
+      "path": "/loans/1/",
+      "width": 943,
+      "height": 510
+    },
+    {
+      "file": "15-loan-financial-postings.png",
+      "path": "/loan-receipts/",
+      "width": 1358,
+      "height": 506.5
+    }
+  ],
+  "checks": [
+    "Combined salary report generated directly from active loan instalments before generating a loan-only sheet.",
+    "Generating the loan-only sheet left the total owed at LKR 232000.00."
+  ],
+  "verified": {
+    "loan_principal": "200000.00",
+    "months": 24,
+    "annual_flat_rate": "8.00",
+    "first_instalment": "9666.66",
+    "total_before_receipt": "232000.00",
+    "received": "9666.66",
+    "outstanding_after_receipt": "222333.34",
+    "remaining_months_after_receipt": 23,
+    "salary_report_loan_total": "9666.66",
+    "loan_only_sheet_not_required_for_salary_report": true,
+    "deduction_generation_preserved_balance": true
+  }
+}

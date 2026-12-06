@@ -557,7 +557,11 @@ def disburse_loan(actor, pk, day, *, operation_key, reference=""):
     day = _day(day, "Disbursement date")
     if day < loan.approval_date or day > loan.first_repayment_date:
         raise ValidationError(
-            "Disbursement must be between approval and the first repayment date."
+            f"Disbursement was not posted. The date must be between "
+            f"{loan.approval_date:%d %B %Y} (approval) and "
+            f"{loan.first_repayment_date:%d %B %Y} (first repayment), inclusive. "
+            "If these dates are incorrect, return the loan to draft, correct it "
+            "and obtain approval again."
         )
     with writing(actor):
         calc = _schedule(loan)

@@ -261,6 +261,53 @@ class LoanWorkflowTests(TestCase):
             ).exists()
         )
 
+    def test_disbursement_date_rejection_and_retry_populate_empty_deduction_sheet(self):
+        loan = self.draft()
+        svc.submit_loan(self.admin, loan.pk)
+        svc.approve_loan(self.admin, loan.pk, self.today)
+        batch = svc.generate_deductions(
+            self.admin, self.today, self.member.office_location
+        )
+        self.assertFalse(batch.lines.exists())
+        detail = self.client.get(reverse("loan_account_detail", args=[loan.pk]))
+        self.assertContains(detail, f'min="{self.today.isoformat()}"')
+        self.assertContains(detail, f'max="{self.today.isoformat()}"')
+        self.assertContains(detail, "no disbursement has been posted")
+
+        key = uuid4()
+        response = self.client.post(
+            reverse("loan_action", args=[loan.pk]),
+            dict(
+                action="disburse",
+                day=self.today - timedelta(days=32),
+                operation_key=key,
+            ),
+            follow=True,
+        )
+        self.assertContains(response, "Disbursement was not posted.")
+        self.assertContains(response, self.today.strftime("%d %B %Y"))
+        loan.refresh_from_db()
+        self.assertEqual(loan.status, "approved")
+        self.assertIsNone(loan.disbursed_on)
+        self.assertFalse(loan.instalments.exists())
+        self.assertFalse(loan.postings.exists())
+
+        response = self.client.post(
+            reverse("loan_action", args=[loan.pk]),
+            dict(action="disburse", day=self.today, operation_key=key),
+            follow=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        loan.refresh_from_db()
+        self.assertEqual(loan.status, "active")
+        self.assertEqual(loan.instalments.count(), 18)
+        self.assertEqual(loan.postings.filter(kind="disbursement").count(), 1)
+        regenerated = svc.generate_deductions(
+            self.admin, self.today, self.member.office_location
+        )
+        self.assertEqual(regenerated.pk, batch.pk)
+        self.assertEqual(regenerated.lines.get().total, Decimal("18666.67"))
+
     def test_duplicate_disbursement_is_idempotent_and_second_key_rejected(self):
         loan = self.active()
         key = loan.postings.get(kind="disbursement").operation_key

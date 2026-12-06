@@ -230,6 +230,7 @@ def loan_account_detail(request, pk):
         "allocations__posting"
     )
     history = loan.instalments.filter(is_current=False)
+    today = timezone.localdate()
     return page(
         request,
         "detail.html",
@@ -244,7 +245,8 @@ def loan_account_detail(request, pk):
         ),
         decisions=loan.decisions.select_related("actor"),
         amendments=loan.amendments.all(),
-        today=timezone.localdate(),
+        today=today,
+        disbursement_latest=min(today, loan.first_repayment_date),
         operation_key=uuid4(),
         draft_calculation=(
             service._schedule(loan)

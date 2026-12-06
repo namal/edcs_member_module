@@ -7,7 +7,7 @@
       <h1 class="page-title">Member Transfers</h1>
       <p class="muted mt-2">One member registration. A complete, permanent ledger trail.</p>
     </div>
-    <div class="flex gap-3">
+    <div class="flex flex-wrap items-start gap-3">
       {% if perms.members.view_memberledger %}
         <a class="btn btn-secondary" href="{% url 'member_ledger_list' %}">Member ledgers</a>
       {% endif %}

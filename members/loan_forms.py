@@ -1,5 +1,6 @@
 from uuid import uuid4
 from decimal import Decimal
+from datetime import date, datetime
 from django import forms
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
@@ -150,10 +151,29 @@ class LoanUploadForm(Style, forms.Form):
         self.style()
 
 
+class DeductionMonthInput(forms.DateInput):
+    input_type = "month"
+
+    def format_value(self, value):
+        if isinstance(value, str):
+            for pattern in ("%Y-%m", "%Y-%m-%d", "%B %Y", "%b %Y"):
+                try:
+                    value = datetime.strptime(value.strip(), pattern).date()
+                    break
+                except ValueError:
+                    continue
+        if isinstance(value, date):
+            return f"{value.year:04d}-{value.month:02d}"
+        return super().format_value(value)
+
+
 class DeductionForm(Style, forms.Form):
     month = forms.DateField(
-        input_formats=["%Y-%m", "%Y-%m-%d"],
-        widget=forms.DateInput(format="%Y-%m", attrs={"type": "month"}),
+        input_formats=["%Y-%m", "%Y-%m-%d", "%B %Y", "%b %Y"],
+        initial=lambda: timezone.localdate().replace(day=1),
+        widget=DeductionMonthInput(
+            format="%Y-%m", attrs={"min": "0001-01", "max": "9998-12"}
+        ),
     )
     zonal_office = forms.ModelChoiceField(queryset=None)
 
@@ -161,6 +181,12 @@ class DeductionForm(Style, forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["zonal_office"].queryset = loan_zonal_offices(actor)
         self.style()
+
+    def clean_month(self):
+        month = self.cleaned_data["month"]
+        if month.year > 9998:
+            raise forms.ValidationError("Choose a year between 1 and 9998.")
+        return month.replace(day=1)
 
 
 class LoanActionForm(Style, forms.Form):
