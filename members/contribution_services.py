@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
+from .currency import format_currency
 
 from .approval_services import digest
 from .ledger_tracking import ledger_actor
@@ -361,9 +362,9 @@ def allocation_summary(preview):
         {
             "label": row["name"],
             "value": (
-                f"Remaining balance allocation LKR {row['amount']}; balance left LKR {row['remaining_balance']}"
+                f"Remaining balance allocation LKR {format_currency(row['amount'])}; balance left LKR {format_currency(row['remaining_balance'])}"
                 if row.get("kind") == "remaining"
-                else f"Plan LKR {row['configured']}; allocated LKR {row['amount']}"
+                else f"Plan LKR {format_currency(row['configured'])}; allocated LKR {format_currency(row['amount'])}"
             )
             + (" — below plan" if row["below"] else ""),
         }

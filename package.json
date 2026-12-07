@@ -2,6 +2,7 @@
   "name": "memberly",
   "private": true,
   "scripts": {
+    "test:currency": "node --test tests/currency.test.cjs",
     "test:contributions": "node --test tests/contribution-balances.test.cjs",
     "test:session": "node --test tests/session.test.cjs",
     "format": "python -m black . && python -m djlint templates --reformat --warn --quiet && prettier --write \"**/*.{js,css,json,md,svg}\"",

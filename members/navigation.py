@@ -38,7 +38,14 @@ GROUPS = (
         "loans",
         "Loans",
         "wallet",
-        ("loan_masters", "loans", "loan_migration", "loan_deductions", "loan_receipts"),
+        (
+            "loan_masters",
+            "loans",
+            "loan_finance",
+            "loan_receipts",
+            "loan_migration",
+            "loan_deductions",
+        ),
     ),
     (
         "reports",
@@ -89,8 +96,8 @@ ADD_LABELS = {
     "members": "Register member",
     "member_ledgers": "Ledger assignment",
     "board_approvals": "Record Board Approval",
-    "loans": "Assign member loan",
-    "loan_masters": "Create loan product",
+    "loans": "Record approved loan",
+    "loan_masters": "Create Loan Master",
     "loan_receipts": "Record loan repayment",
     "loan_migration": "Migrate existing loan",
     "loan_deductions": "Generate loan deductions",
@@ -100,6 +107,8 @@ ADD_LABELS = {
 def sidebar_groups(user, modules):
     entries = {}
     for module in modules:
+        if module["section"] in ("loan_migration", "loan_deductions"):
+            continue
         if not module["visible"]:
             continue
         item = dict(module)
@@ -109,6 +118,13 @@ def sidebar_groups(user, modules):
             item["label"] = ADD_LABELS.get(module["section"], module["label"])
         entries[item["section"]] = item
     if user.is_authenticated and user.is_active:
+        if user.has_perm("members.view_loanaccount"):
+            entries["loan_finance"] = dict(
+                section="loan_finance",
+                label="Finance loan information",
+                url="loan_finance",
+                icon="wallet",
+            )
         if user.has_perm("members.view_paymenttransaction"):
             entries["member_balance"] = dict(
                 section="member_balance",

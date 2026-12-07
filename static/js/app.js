@@ -47,15 +47,7 @@
       : '';
   };
   const readJSON = (id) => JSON.parse(document.getElementById(id)?.textContent || '{}');
-  const currencyFormatter = new Intl.NumberFormat('en-US', {
-    useGrouping: true,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  const formatMoney = (value) => {
-    if (value === null || value === undefined || value === '') return '—';
-    return Number.isFinite(Number(value)) ? currencyFormatter.format(value) : '—';
-  };
+  const formatMoney = Currency.format;
   document.querySelectorAll('[data-member-identity]').forEach((form) => {
     const fullName = form.querySelector('#id_full_name');
     const title = form.querySelector('#id_title');
@@ -170,6 +162,7 @@
       const saved = input.dataset.savedFixedAmount;
       const locked = saved !== undefined || fixed;
       input.value = saved ?? value;
+      Currency.refresh(input);
       input.readOnly = locked;
       input.dispatchEvent(new Event('input', { bubbles: true }));
     };
@@ -292,11 +285,14 @@
     const update = () => {
       const automatic =
         plan &&
-        Math.round(Number(received.value || 0) * 100) ===
+        Math.round(Number(Currency.raw(received.value) || 0) * 100) ===
           Math.round(Number(plan.dataset.allocationPlanTotal) * 100);
       amounts.forEach((input) => {
         input.readOnly = Boolean(automatic);
-        if (automatic) input.value = input.dataset.planAmount;
+        if (automatic) {
+          input.value = input.dataset.planAmount;
+          Currency.refresh(input);
+        }
       });
       if (mode)
         mode.textContent = automatic
@@ -1479,7 +1475,7 @@
       });
       const updateTotal = () => {
         const cents = amounts.reduce((sum, input) => {
-          const value = Number(input.value);
+          const value = Number(Currency.raw(input.value));
           return (
             sum + (Number.isFinite(value) && value >= 0 ? Math.round(value * 100) : 0)
           );

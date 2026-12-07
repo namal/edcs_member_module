@@ -5,6 +5,7 @@ import io
 from decimal import Decimal
 from django.template.loader import render_to_string
 from django.utils import timezone
+from .currency import format_currency
 
 COMPANY = "Education Employees Co-operative Thrift & Credit Society Limited (EDCS)"
 TITLE = "Monthly Salary Deduction Schedule"
@@ -79,10 +80,10 @@ def report_csv(report):
                 safe_cell(item["department"]),
                 safe_cell(item["computer_no"]),
                 safe_cell(item["name"]),
-                f"{line.total:.2f}",
+                format_currency(line.total),
             ]
         )
-    writer.writerow(["", "", "", "Grand Total", f"{report.grand_total:.2f}"])
+    writer.writerow(["", "", "", "Grand Total", format_currency(report.grand_total)])
     writer.writerow(["Total Members", report.total_members])
     writer.writerow([])
     writer.writerow(["Prepared By", safe_cell(report.prepared_by)])

@@ -15,6 +15,7 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.urls import reverse
+from .currency import format_currency
 
 from .forms import (
     DepartmentTypeForm,
@@ -623,7 +624,7 @@ def member_export(request):
             member.member_no,
             member.computer_no or "",
             member.full_name,
-            member.salary,
+            format_currency(member.salary),
             member.district.name,
             member.office_location.name,
             member.office_address,

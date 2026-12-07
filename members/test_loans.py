@@ -1071,7 +1071,7 @@ class LoanWorkflowTests(TestCase):
         self.client.force_login(self.operator)
         self.assertContains(
             self.client.get(reverse("loan_deduction_detail", args=[batch.pk])),
-            "18666.67",
+            "18,666.67",
         )
         self.assertEqual(
             self.client.get(reverse("loan_deduction_list")).status_code, 403

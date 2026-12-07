@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import uuid4
 from django import forms
 from django.utils import timezone
+from .currency_forms import CurrencyInputMixin
 from .salary_report_models import SalaryDeductionType, MemberSalaryDeduction
 from .salary_report_services import salary_members
 from .loan_access import loan_zonal_offices, loan_members
@@ -10,7 +11,7 @@ from .permissions import accessible_districts, scope_queryset
 from .models import School
 
 
-class Style:
+class Style(CurrencyInputMixin):
     def style(self):
         for field in self.fields.values():
             field.widget.attrs["class"] = (

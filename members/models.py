@@ -7,6 +7,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator, RegexVa
 from django.db import models, transaction
 from django.db.models.deletion import ProtectedError
 from django.utils import timezone
+from .currency import format_currency
 from .ledger_tracking import LedgerTrackedModel
 from .member_audit import AuditQuerySet, MemberQuerySet
 from .posting_policies import PostingQuerySet
@@ -1518,7 +1519,7 @@ class PaymentPlanAmount(FixedContributionMixin, LedgerTrackedModel):
         ]
 
     def __str__(self):
-        return f"{self.payment_type} · {self.amount}"
+        return f"{self.payment_type} · {format_currency(self.amount)}"
 
 
 class OpeningBalance(LedgerTrackedModel):
@@ -1625,7 +1626,7 @@ class OpeningBalanceAmount(LedgerTrackedModel):
         ]
 
     def __str__(self):
-        return f"{self.payment_type} · {self.amount}"
+        return f"{self.payment_type} · {format_currency(self.amount)}"
 
     def clean(self):
         super().clean()
@@ -2675,7 +2676,7 @@ class FixDepositWithdrawal(LedgerTrackedModel):
         ]
 
     def __str__(self):
-        return f"{self.account.member.member_no} · {self.amount} · {self.get_status_display()}"
+        return f"{self.account.member.member_no} · {format_currency(self.amount)} · {self.get_status_display()}"
 
 
 # Import these models after the account models so Django registers the ledger app schema.

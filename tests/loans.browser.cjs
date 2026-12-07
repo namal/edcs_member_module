@@ -95,35 +95,67 @@ async function main() {
       'page loaded',
     );
   };
-  await navigate('/loans/new/');
+  await navigate('/loan-master/new/');
+  await waitFor(
+    () => page.evaluate("!!document.querySelector('#id_code')"),
+    'Loan Master form',
+  );
+  assert.deepEqual(
+    await page.evaluate(
+      "Array.from(document.querySelector('#loan-form').elements).filter(el => el.name && el.type !== 'hidden').map(el => el.name)",
+    ),
+    ['code', 'name', 'interest_rate'],
+  );
+  await page.evaluate(`(() => {
+    const form = document.querySelector('#loan-form');
+    form.elements.code.value = 'EDU-01';
+    form.elements.name.value = 'Education loan';
+    form.elements.interest_rate.value = '8';
+    form.requestSubmit();
+  })()`);
   await waitFor(
     () =>
       page.evaluate(
-        "document.querySelector('#loan-preview')?.textContent.includes('18666.67')",
+        "location.pathname==='/loan-master/' && document.body.textContent.includes('EDU-01')",
       ),
-    'default calculation',
+    'master created with three fields',
+  );
+  await navigate('/loans/new/');
+  await waitFor(
+    () => page.evaluate("!!document.querySelector('#id_monthly_principal')"),
+    'Loan Department form',
+  );
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('#id_loan_name').tagName==='SELECT' && !document.querySelector('#id_interest_rate')",
+    ),
+    true,
+    'loan selector and no interest-rate input',
   );
   await page.evaluate(`(() => {
     const form=document.querySelector('#loan-form');
     form.elements.member.value='${config.member}';
-    form.elements.amount.value='200000';form.elements.period_months.value='24';
+    form.elements.loan_name.value=Array.from(form.elements.loan_name.options).find(option=>option.text==='Education loan').value;
+    form.elements.account_number.value='ED-BROWSER-001';
+    form.elements.rate_frequency.value='annual';
+    form.elements.monthly_principal.value='8,333.33';
+    form.elements.monthly_interest.value='1,333.33';
+    form.elements.amount.value='200,000.00';form.elements.period_months.value='24';
     form.elements.first_repayment_date.value='${config.today}';
     form.elements.amount.dispatchEvent(new Event('input',{bubbles:true}));
   })()`);
   await waitFor(
     () =>
-      page.evaluate(
-        "document.querySelector('#loan-preview').textContent.includes('9666.66')",
-      ),
+      page.evaluate("document.querySelector('#id_monthly_payment').value==='9,666.66'"),
     'rounded component preview',
   );
   await page.evaluate("document.querySelector('#loan-form').requestSubmit()");
   await waitFor(
     () =>
       page.evaluate(
-        "/\\/loans\\/\\d+\\/$/.test(location.pathname) && !!document.querySelector('input[value=submit]')",
+        "/\\/loans\\/\\d+\\/$/.test(location.pathname) && !!document.querySelector('input[value=repay]')",
       ),
-    'draft created',
+    'department loan recorded',
   );
   assert.equal(
     await page.evaluate("document.querySelector('[data-sidebar-group=loans]').open"),
@@ -175,31 +207,10 @@ async function main() {
     'keyboard expands parent',
   );
   const loanPath = await page.evaluate('location.pathname');
-  await page.evaluate(
-    "document.querySelector('input[value=submit]').form.requestSubmit()",
-  );
-  await waitFor(
-    () => page.evaluate("!!document.querySelector('button[value=approve]')"),
-    'submitted',
-  );
-  await page.evaluate(
-    `(() => {const button=document.querySelector('button[value=approve]');button.form.elements.day.value='${config.today}';button.click()})()`,
-  );
-  await waitFor(
-    () => page.evaluate("!!document.querySelector('input[value=disburse]')"),
-    'loan approved',
-  );
-  await page.evaluate(
-    `(() => {const form=document.querySelector('input[value=disburse]').form;form.elements.day.value='${config.today}';form.elements.reference.value='BROWSER-DISBURSE';form.requestSubmit()})()`,
-  );
-  await waitFor(
-    () => page.evaluate("!!document.querySelector('button[value=repay]')"),
-    'approved disbursement',
-  );
-  await navigate('/loan-deductions/new/');
+  await navigate('/loans/finance/');
   await waitFor(
     () => page.evaluate("!!document.querySelector('#id_month')"),
-    'deduction form',
+    'Finance month filter',
   );
   await page.evaluate(
     `(() => {const form=document.querySelector('#id_month').form;form.elements.month.value='${config.today.slice(0, 7)}';form.elements.zonal_office.value='${config.office}';form.requestSubmit()})()`,
@@ -207,17 +218,23 @@ async function main() {
   await waitFor(
     () =>
       page.evaluate(
-        "location.pathname.match(/loan-deductions\\/\\d+/) && document.body.textContent.includes('9666.66')",
+        "document.body.textContent.includes('11,166.66') && document.body.textContent.includes('ED-BROWSER-001')",
       ),
-    'dynamic deduction sheet',
+    'member-specific salary deduction and shared loan details',
+  );
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('main').textContent.includes('8,333.33')",
+    ),
+    true,
   );
   await navigate(loanPath);
   await waitFor(
-    () => page.evaluate("!!document.querySelector('button[value=repay]')"),
+    () => page.evaluate("!!document.querySelector('input[value=repay]')"),
     'repayment form',
   );
   await page.evaluate(
-    `(() => {const button=document.querySelector('button[value=repay]');const form=button.form;form.elements.amount.value='1000';form.elements.day.value='${config.today}';form.elements.reference.value='BROWSER-LOAN-RECEIPT';form.elements.confirmed.checked=true;button.click()})()`,
+    `(() => {const form=document.querySelector('input[value=repay]').form;form.elements.amount.value='1000';form.elements.day.value='${config.today}';form.elements.reference.value='BROWSER-LOAN-RECEIPT';form.elements.confirmed.checked=true;form.requestSubmit()})()`,
   );
   await waitFor(
     () => page.evaluate("document.body.textContent.includes('BROWSER-LOAN-RECEIPT')"),
@@ -272,8 +289,16 @@ async function main() {
     captureBeyondViewport: false,
   });
   fs.writeFileSync('/tmp/loan-workflow-mobile.png', Buffer.from(mobile.data, 'base64'));
+  await navigate(config.adminLoanUrl.replace('/0/', `/${loanPath.split('/')[2]}/`));
+  await waitFor(
+    () =>
+      page.evaluate(
+        "document.querySelector('.field-amount .readonly')?.textContent.trim()==='200,000.00'",
+      ),
+    'admin read-only currency formatting',
+  );
   console.log(
-    'Loan browser checks passed: live calculation, customised assignment, approval, disbursement, dynamic deduction sheet, actual receipt, partial-payment status, categorised navigation, keyboard collapse/expand and mobile navigation.',
+    'Loan browser checks passed: Loan Department entry, live repayment total, Finance loan retrieval, dynamic salary deduction calculation, actual receipt, partial-payment status, desktop/mobile navigation and keyboard controls.',
   );
 }
 main()

@@ -1,0 +1,136 @@
+{% extends 'base.html' %}
+
+{% load currency %}
+
+{% block content %}
+  {% include 'loans/nav.html' %}
+  <h1 class="page-title mb-6">Finance loan information</h1>
+  <p class="muted mb-5">
+    Read the Loan Department's records directly. Select a month to calculate each member's applicable deductions.
+  </p>
+  <form method="get" class="form-section">
+    {{ form.non_field_errors }}
+    <div class="form-grid">
+      {% for field in form %}
+        {% include 'components/field.html' with field=field %}
+      {% endfor %}
+    </div>
+    <button class="btn btn-primary mt-4">Retrieve information</button>
+  </form>
+  {% if data %}
+    <p class="field-help mb-5">
+      {{ data.month|date:'F Y' }} · Monthly deduction preparation starts after the first week, from {{ data.preparation_date|date:'j F Y' }}.
+    </p>
+    <section class="card mb-6">
+      <div class="card-heading">
+        <h2 class="section-title">Member salary deduction calculation</h2>
+      </div>
+      <p class="field-help p-6">
+        Total monthly salary deduction = account template total + monthly loan repayments (principal + interest) + other deductions. Amounts are read from current member records for the selected month.
+      </p>
+      <div class="overflow-x-auto">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Computer number</th>
+              <th>Account template total</th>
+              <th>Loan principal</th>
+              <th>Loan interest</th>
+              <th>Total loan repayments</th>
+              <th>Other deductions</th>
+              <th>Total salary deduction</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in data.members %}
+              <tr>
+                <td>{{ row.member_no }} · {{ row.member_name }}</td>
+                <td>{{ row.computer_no|default:'—' }}</td>
+                <td>
+                  {{ row.account_template_total|currency }}
+                  {% if not row.has_account_template %}<p class="field-help">No account template assigned</p>{% endif %}
+                </td>
+                <td>{{ row.monthly_loan_principal|currency }}</td>
+                <td>{{ row.monthly_loan_interest|currency }}</td>
+                <td>{{ row.monthly_loan_repayments|currency }}</td>
+                <td>{{ row.other_deductions|currency }}</td>
+                <td>{{ row.total_salary_deduction|currency }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="8">No applicable members.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th colspan="2">Total (LKR)</th>
+              <td>{{ data.totals.account_template_total|currency }}</td>
+              <td></td>
+              <td></td>
+              <td>{{ data.totals.monthly_loan_repayments|currency }}</td>
+              <td>{{ data.totals.other_deductions|currency }}</td>
+              <td>{{ data.totals.total_salary_deduction|currency }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-heading">
+        <h2 class="section-title">Loan account details · {{ data.month|date:'F Y' }}</h2>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Loan name / account</th>
+              <th>Status</th>
+              <th>Approved amount</th>
+              <th>Repayment months</th>
+              <th>Interest rate</th>
+              <th>Monthly principal</th>
+              <th>Monthly interest</th>
+              <th>Total monthly repayment</th>
+              <th>Commencement</th>
+              <th>Outstanding balance</th>
+              <th>Months remaining</th>
+              <th>Applicable principal this month</th>
+              <th>Applicable interest this month</th>
+              <th>Applicable total this month</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for loan in data.loans %}
+              <tr>
+                <td>{{ loan.member_no }} · {{ loan.member_name }}</td>
+                <td>
+                  <a class="text-link" href="{% url 'loan_account_detail' loan.id %}">{{ loan.loan_name }} · {{ loan.loan_account_number }}</a>
+                </td>
+                <td>{{ loan.status|capfirst }}</td>
+                <td>{{ loan.approved_amount|currency }}</td>
+                <td>{{ loan.period_months }}</td>
+                <td>{{ loan.interest_rate }}% {{ loan.rate_frequency }}</td>
+                <td>{{ loan.monthly_principal|currency }}</td>
+                <td>{{ loan.monthly_interest|currency }}</td>
+                <td>{{ loan.total_monthly_repayment|currency }}</td>
+                <td>{{ loan.repayment_commencement_date }}</td>
+                <td>{{ loan.outstanding_balance|currency }}</td>
+                <td>{{ loan.remaining_months }}</td>
+                <td>{{ loan.applicable_principal|currency }}</td>
+                <td>{{ loan.applicable_interest|currency }}</td>
+                <td>{{ loan.applicable_monthly_repayment|currency }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="15">No loan accounts.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

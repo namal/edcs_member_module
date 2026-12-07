@@ -1,10 +1,11 @@
-"""Exercise loan assignment, approval, deduction and received repayment in Chrome.
+"""Exercise Loan Department entry, Finance retrieval and received repayment in Chrome.
 
 Run: .venv/bin/python tests/run_loans_ui.py
 No live members, entries, users or settings are changed.
 """
 
 import json
+from decimal import Decimal
 import logging
 import os
 from pathlib import Path
@@ -41,6 +42,7 @@ def main():
     from django.test.runner import DiscoverRunner
     from members import models as m
     from members.test_loans import LoanWorkflowTests as Fixture
+    from django.urls import reverse
     from django.utils import timezone
 
     class QuietHandler(WSGIRequestHandler):
@@ -84,6 +86,7 @@ def main():
             "member": Fixture.member.pk,
             "office": Fixture.member.office_location_id,
             "today": str(timezone.localdate()),
+            "adminLoanUrl": reverse("admin:members_loanaccount_change", args=[0]),
         }
         subprocess.run(
             ["node", "tests/loans.browser.cjs"],
@@ -95,9 +98,12 @@ def main():
         )
         loan = m.LoanAccount.objects.get()
         assert loan.amount == 200000 and loan.period_months == 24
-        assert loan.status == "active" and loan.outstanding_total == 231000
+        assert loan.status == "active" and loan.outstanding_total == Decimal(
+            "230999.92"
+        )
         assert loan.postings.filter(kind="repayment").count() == 1
-        assert m.LoanDeductionLine.objects.count() == 1
+        assert m.LoanDeductionLine.objects.count() == 0
+        assert m.SalaryDeductionReport.objects.count() == 0
         Fixture.product.refresh_from_db()
         assert Fixture.product.amount == 300000 and Fixture.product.period_months == 18
         print(

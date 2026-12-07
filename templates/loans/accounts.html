@@ -1,18 +1,20 @@
 {% extends 'base.html' %}
 
+{% load currency %}
+
 {% block content %}
   {% include 'loans/nav.html' %}
   <div class="flex justify-between mb-6">
-    <h1 class="page-title">Member loans</h1>
+    <h1 class="page-title">{{ title }}</h1>
     {% if perms.members.add_loanaccount %}
-      <a class="btn btn-primary" href="{% url 'loan_account_create' %}">Assign loan</a>
+      <a class="btn btn-primary" href="{% url 'loan_account_create' %}">Record approved loan</a>
     {% endif %}
   </div>
   <form method="get" class="form-section flex flex-wrap gap-3">
     <input class="field-input"
            name="q"
            value="{{ request.GET.q }}"
-           placeholder="Member or loan reference"
+           placeholder="Member, loan name or account number"
            aria-label="Search">
     <select class="field-input" name="status" aria-label="Status">
       <option value="">All statuses</option>
@@ -36,13 +38,18 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th>Loan</th>
+          <th>Loan account number</th>
           <th>Member</th>
-          <th>Type</th>
+          <th>Loan name</th>
           <th>Status</th>
-          <th>Principal owed</th>
-          <th>Interest owed</th>
-          <th>Total owed</th>
+          <th>Approved amount</th>
+          <th>Repayment months</th>
+          <th>Interest rate</th>
+          <th>Monthly principal</th>
+          <th>Monthly interest</th>
+          <th>Total monthly repayment</th>
+          <th>Commencement date</th>
+          <th>Outstanding balance</th>
           <th>Months left</th>
         </tr>
       </thead>
@@ -50,20 +57,25 @@
         {% for loan in loans.page_obj %}
           <tr>
             <td>
-              <a class="text-link" href="{% url 'loan_account_detail' loan.pk %}">{{ loan.reference }}</a>
+              <a class="text-link" href="{% url 'loan_account_detail' loan.pk %}">{{ loan.account_number|default:loan.reference }}</a>
               {% if loan.is_migrated %}<p class="field-help">Migrated · {{ loan.existing_reference }}</p>{% endif %}
             </td>
             <td>{{ loan.member }}</td>
-            <td>{{ loan.product.name }}</td>
+            <td>{{ loan.loan_name }}</td>
             <td>{{ loan.effective_status }}</td>
-            <td>{{ loan.outstanding_principal }}</td>
-            <td>{{ loan.outstanding_interest }}</td>
-            <td>{{ loan.outstanding_total }}</td>
+            <td>{{ loan.amount|currency }}</td>
+            <td>{{ loan.period_months }}</td>
+            <td>{{ loan.interest_rate }}% {{ loan.rate_frequency }}</td>
+            <td>{{ loan.monthly_principal|currency }}</td>
+            <td>{{ loan.monthly_interest|currency }}</td>
+            <td>{{ loan.monthly_payment|currency }}</td>
+            <td>{{ loan.first_repayment_date }}</td>
+            <td>{{ loan.outstanding_total|currency }}</td>
             <td>{{ loan.remaining_months }}</td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="8">No loans match these filters.</td>
+            <td colspan="13">No loans match these filters.</td>
           </tr>
         {% endfor %}
       </tbody>

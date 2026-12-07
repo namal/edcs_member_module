@@ -4,6 +4,7 @@ import re
 
 from django import forms
 from django.utils import timezone
+from .currency_forms import CurrencyInputMixin
 
 from .contribution_services import allocation_input, allocation_preview
 from .models import ChildDeposit, ChildDepositType, Member, PaymentType
@@ -22,7 +23,7 @@ class ChildDepositSelect(forms.Select):
         return option
 
 
-class RemainingAllocationForm(forms.Form):
+class RemainingAllocationForm(CurrencyInputMixin, forms.Form):
     payment_type = forms.ChoiceField(
         label="Account",
         widget=forms.Select(
@@ -115,7 +116,7 @@ RemainingAllocationFormSet = forms.formset_factory(
 )
 
 
-class ContributionForm(forms.Form):
+class ContributionForm(CurrencyInputMixin, forms.Form):
     member = forms.ModelChoiceField(queryset=Member.objects.none())
     received_on = forms.DateField(
         label="Received on",

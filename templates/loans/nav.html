@@ -1,15 +1,12 @@
 <div class="flex flex-wrap gap-3 mb-6">
-  {% if perms.members.view_loanaccount %}
-    <a class="btn btn-secondary" href="{% url 'loan_account_list' %}">Member loans</a>
-  {% endif %}
   {% if perms.members.view_loanmaster %}
     <a class="btn btn-secondary" href="{% url 'loan_master_list' %}">Loan Master</a>
+  {% elif perms.members.add_loanmaster %}
+    <a class="btn btn-secondary" href="{% url 'loan_master_create' %}">Create Loan Master</a>
   {% endif %}
-  {% if perms.members.view_loanmigrationbatch %}
-    <a class="btn btn-secondary" href="{% url 'loan_migration_list' %}">Existing loan migration</a>
-  {% endif %}
-  {% if perms.members.view_loandeductionbatch %}
-    <a class="btn btn-secondary" href="{% url 'loan_deduction_list' %}">Monthly deductions</a>
+  {% if perms.members.view_loanaccount %}
+    <a class="btn btn-secondary" href="{% url 'loan_account_list' %}">Loan Management</a>
+    <a class="btn btn-secondary" href="{% url 'loan_finance' %}">Finance loan information</a>
   {% endif %}
   {% if perms.members.view_loanrepayment %}
     <a class="btn btn-secondary" href="{% url 'loan_repayment_list' %}">Financial postings</a>

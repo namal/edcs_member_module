@@ -5,6 +5,11 @@
 {% block content %}
   {% include 'loans/nav.html' %}
   <h1 class="page-title mb-6">{{ title }}</h1>
+  {% if department %}
+    <p class="muted mb-5">
+      Enter the approved loan details supplied by the Loan Department. Finance can read this record immediately. Monthly repayment = monthly principal + monthly interest.
+    </p>
+  {% endif %}
   {% if migration %}
     <p class="muted mb-5">
       Enter verified original terms and the balance still owed. This records no new disbursement and creates no historical payments. Approval activates the remaining repayment schedule.
@@ -43,7 +48,7 @@
     </button>
   </form>
   {% if products %}{{ products|json_script:'loan-products' }}{% endif %}
-  {% if calculator or migration %}
+  {% if calculator or migration or department %}
     <script src="{% static 'js/loans.js' %}" defer></script>
   {% endif %}
 {% endblock %}

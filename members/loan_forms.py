@@ -4,11 +4,12 @@ from datetime import date, datetime
 from django import forms
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
+from .currency_forms import CurrencyInputMixin
 from .loan_models import LoanMaster
 from .loan_access import loan_members, loan_zonal_offices
 
 
-class Style:
+class Style(CurrencyInputMixin):
     def style(self):
         for field in self.fields.values():
             field.widget.attrs["class"] = (
@@ -21,15 +22,16 @@ class Style:
 class LoanMasterForm(Style, forms.ModelForm):
     class Meta:
         model = LoanMaster
-        exclude = ("created_at", "updated_at")
+        fields = ("code", "name", "interest_rate")
+        labels = {
+            "code": "Loan ID",
+            "name": "Loan name",
+            "interest_rate": "Interest rate (%)",
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.style()
-        # Reducing loans use the equal-principal convention selected for this system.
-        self.fields["repayment_structure"].choices = [
-            ("equal_principal", "Equal principal")
-        ]
 
 
 class LedgerMemberChoice(forms.ModelChoiceField):
@@ -43,6 +45,18 @@ class LedgerMemberChoice(forms.ModelChoiceField):
             None,
         )
         return f'{obj} · Ledger {ledger.reference if ledger else "unassigned"}'
+
+
+def eligible_loan_members(actor):
+    from .lifecycle import validated_ledgers
+
+    return (
+        loan_members(actor)
+        .filter(status="active", member_admitted_date__isnull=False)
+        .annotate(validated_loan_ledger=Exists(validated_ledgers(OuterRef("pk"))))
+        .filter(validated_loan_ledger=True)
+        .prefetch_related("ledgers")
+    )
 
 
 class LoanAccountForm(Style, forms.Form):
@@ -63,15 +77,7 @@ class LoanAccountForm(Style, forms.Form):
 
     def __init__(self, *args, actor, migration=False, **kwargs):
         super().__init__(*args, **kwargs)
-        from .lifecycle import validated_ledgers
-
-        self.fields["member"].queryset = (
-            loan_members(actor)
-            .filter(status="active", member_admitted_date__isnull=False)
-            .annotate(validated_loan_ledger=Exists(validated_ledgers(OuterRef("pk"))))
-            .filter(validated_loan_ledger=True)
-            .prefetch_related("ledgers")
-        )
+        self.fields["member"].queryset = eligible_loan_members(actor)
         if migration:
             self.fields["product"].queryset = LoanMaster.objects.all()
         if not migration and not actor.has_perm("members.override_loanrate"):
@@ -85,6 +91,86 @@ class LoanAccountForm(Style, forms.Form):
         data = super().clean()
         if self.fields["interest_rate"].disabled:
             data["interest_rate"] = None
+        return data
+
+
+class LoanNameChoice(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return obj.name
+
+
+class LoanDepartmentForm(Style, forms.Form):
+    """Terms supplied by the Loan Department, shared directly with Finance."""
+
+    member = LedgerMemberChoice(queryset=None)
+    loan_name = LoanNameChoice(
+        queryset=LoanMaster.objects.filter(is_active=True),
+        label="Loan name",
+        help_text="Select a loan created in Loan Master. Its interest rate is applied automatically.",
+    )
+    account_number = forms.CharField(label="Loan account number", max_length=100)
+    amount = forms.DecimalField(
+        label="Approved loan amount",
+        max_digits=14,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+    )
+    period_months = forms.IntegerField(
+        label="Repayment period (months)", min_value=1, max_value=1200
+    )
+    rate_frequency = forms.ChoiceField(
+        label="Interest rate frequency",
+        choices=[("annual", "Annual"), ("monthly", "Monthly")],
+    )
+    monthly_principal = forms.DecimalField(
+        label="Monthly principal repayment",
+        max_digits=14,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+    )
+    monthly_interest = forms.DecimalField(
+        label="Monthly interest",
+        max_digits=14,
+        decimal_places=2,
+        min_value=0,
+        help_text="Enter the monthly interest amount supplied by the Loan Department.",
+    )
+    monthly_payment = forms.DecimalField(
+        label="Total monthly loan repayment (calculated)",
+        disabled=True,
+        required=False,
+        max_digits=16,
+        decimal_places=2,
+    )
+    first_repayment_date = forms.DateField(
+        label="Repayment commencement date",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    notes = forms.CharField(required=False, widget=forms.Textarea)
+    operation_key = forms.UUIDField(widget=forms.HiddenInput, initial=uuid4)
+
+    def __init__(self, *args, actor, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["member"].queryset = eligible_loan_members(actor)
+        self.style()
+
+    def clean_account_number(self):
+        from .loan_models import LoanAccount
+
+        value = self.cleaned_data["account_number"].strip().upper()
+        if LoanAccount.objects.filter(account_number=value).exists():
+            raise forms.ValidationError("This loan account number is already recorded.")
+        return value
+
+    def clean(self):
+        data = super().clean()
+        if (
+            data.get("monthly_principal") is not None
+            and data.get("monthly_interest") is not None
+        ):
+            data["monthly_payment"] = (
+                data["monthly_principal"] + data["monthly_interest"]
+            )
         return data
 
 
@@ -187,6 +273,21 @@ class DeductionForm(Style, forms.Form):
         if month.year > 9998:
             raise forms.ValidationError("Choose a year between 1 and 9998.")
         return month.replace(day=1)
+
+
+class LoanFinanceForm(Style, forms.Form):
+    month = DeductionForm.base_fields["month"]
+    zonal_office = forms.ModelChoiceField(queryset=None, required=False)
+    member = forms.ModelChoiceField(queryset=None, required=False)
+
+    def __init__(self, *args, actor, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["zonal_office"].queryset = loan_zonal_offices(actor)
+        self.fields["member"].queryset = loan_members(actor)
+        self.style()
+
+    def clean_month(self):
+        return DeductionForm.clean_month(self)
 
 
 class LoanActionForm(Style, forms.Form):

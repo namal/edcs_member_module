@@ -467,7 +467,7 @@ class SalaryReportTests(TestCase):
         report = self.final()
         csv_text = report_csv(report)
         self.assertIn("Computer Number", csv_text)
-        self.assertIn("20666.67", csv_text)
+        self.assertIn("20,666.67", csv_text)
         self.assertTrue(all(len(row) <= 5 for row in csv.reader(io.StringIO(csv_text))))
         self.assertNotIn(self.loan.reference, csv_text)
         self.assertNotIn(self.extra.deduction_type.name, csv_text)

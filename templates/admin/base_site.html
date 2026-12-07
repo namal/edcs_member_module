@@ -1,6 +1,11 @@
 {% extends "admin/base.html" %}
 
+{% load static %}
+
 {% block extrahead %}
   {{ block.super }}
+  <script src="{% static 'js/currency.js' %}?v=1"
+          data-currency-admin="true"
+          defer></script>
   {% include 'components/session_security.html' %}
 {% endblock %}

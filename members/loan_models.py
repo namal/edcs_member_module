@@ -4,6 +4,7 @@ from contextvars import ContextVar
 from uuid import uuid4
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.db.models.deletion import ProtectedError
 from django.utils import timezone
@@ -19,9 +20,13 @@ def loan_reference():
 class LoanMaster(models.Model):
     code = models.CharField(max_length=30, unique=True)
     name = models.CharField(max_length=150, unique=True)
-    amount = models.DecimalField(max_digits=14, decimal_places=2)
-    period_months = models.PositiveSmallIntegerField()
-    interest_rate = models.DecimalField(max_digits=7, decimal_places=4)
+    amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    period_months = models.PositiveSmallIntegerField(null=True, blank=True)
+    interest_rate = models.DecimalField(
+        max_digits=7,
+        decimal_places=4,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
     rate_frequency = models.CharField(
         max_length=10,
         choices=[("annual", "Annual"), ("monthly", "Monthly")],
@@ -51,13 +56,12 @@ class LoanMaster(models.Model):
         default_permissions = ("view", "add", "change")
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(
-                    amount__gt=0,
-                    period_months__gte=1,
-                    period_months__lte=1200,
-                    interest_rate__gte=0,
-                    interest_rate__lte=100,
-                ),
+                condition=(models.Q(amount__isnull=True) | models.Q(amount__gt=0))
+                & (
+                    models.Q(period_months__isnull=True)
+                    | models.Q(period_months__gte=1, period_months__lte=1200)
+                )
+                & models.Q(interest_rate__gte=0, interest_rate__lte=100),
                 name="loan_master_valid_terms",
             )
         ]
@@ -81,7 +85,8 @@ class LoanMaster(models.Model):
     def clean(self):
         super().clean()
         self.code = self.code.strip().upper()
-        self.calculation
+        if self.amount is not None and self.period_months is not None:
+            self.calculation
 
     def save(self, *args, **kwargs):
         self.full_clean()
@@ -139,6 +144,10 @@ class LoanAccount(LoanRecord):
     reference = models.CharField(
         max_length=24, unique=True, default=loan_reference, editable=False
     )
+    account_number = models.CharField(
+        max_length=100, unique=True, null=True, blank=True
+    )
+    department_record = models.BooleanField(default=False, editable=False)
     operation_key = models.UUIDField(unique=True, default=uuid4, editable=False)
     member = models.ForeignKey(
         "members.Member", on_delete=models.PROTECT, related_name="loans"
@@ -242,10 +251,29 @@ class LoanAccount(LoanRecord):
                 ),
                 name="loan_account_valid_balances",
             ),
+            models.CheckConstraint(
+                condition=models.Q(department_record=False)
+                | (
+                    models.Q(
+                        account_number__isnull=False,
+                        approval_date__isnull=False,
+                        monthly_principal__gt=0,
+                        monthly_interest__gte=0,
+                        monthly_payment=models.F("monthly_principal")
+                        + models.F("monthly_interest"),
+                    )
+                    & ~models.Q(account_number="")
+                ),
+                name="loan_department_valid_details",
+            ),
         ]
 
     def __str__(self):
-        return self.reference
+        return self.account_number or self.reference
+
+    @property
+    def loan_name(self):
+        return self.product_snapshot.get("name") or self.product.name
 
     @property
     def outstanding_total(self):

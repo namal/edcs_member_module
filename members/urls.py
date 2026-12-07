@@ -595,6 +595,7 @@ urlpatterns += [
     ),
     path("loans/", loan_views.loan_account_list, name="loan_account_list"),
     path("loans/new/", loan_views.loan_account_create, name="loan_account_create"),
+    path("loans/finance/", loan_views.loan_finance, name="loan_finance"),
     path("loans/<int:pk>/", loan_views.loan_account_detail, name="loan_account_detail"),
     path("loans/<int:pk>/action/", loan_views.loan_action, name="loan_action"),
     path("loan-receipts/", loan_views.loan_repayment_list, name="loan_repayment_list"),

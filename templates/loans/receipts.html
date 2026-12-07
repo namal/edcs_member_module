@@ -1,5 +1,7 @@
 {% extends 'base.html' %}
 
+{% load currency %}
+
 {% block content %}
   {% include 'loans/nav.html' %}
   <h1 class="page-title mb-6">Loan financial postings</h1>
@@ -26,9 +28,9 @@
                  href="{% url 'loan_account_detail' posting.loan_id %}">{{ posting.loan.reference }}</a> · {{ posting.loan.member }}
             </td>
             <td>{{ posting.get_kind_display }}</td>
-            <td>{{ posting.principal }}</td>
-            <td>{{ posting.interest }}</td>
-            <td>{{ posting.charges }}</td>
+            <td>{{ posting.principal|currency }}</td>
+            <td>{{ posting.interest|currency }}</td>
+            <td>{{ posting.charges|currency }}</td>
             <td>{{ posting.reference }}</td>
             <td>{{ posting.posted_by }}</td>
           </tr>

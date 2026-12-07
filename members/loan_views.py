@@ -10,6 +10,7 @@ from django.http import JsonResponse, HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_POST, require_GET
 from django.utils import timezone
+from .currency import format_currency
 from .loan_models import (
     LoanMaster,
     LoanAccount,
@@ -24,6 +25,8 @@ from .loan_forms import (
     LoanUploadForm,
     DeductionForm,
     LoanActionForm,
+    LoanDepartmentForm,
+    LoanFinanceForm,
 )
 from . import loan_services as service
 from . import loan_import
@@ -87,7 +90,6 @@ def loan_master_form(request, pk=None):
         section="loan_masters",
         title="Edit Loan Master" if pk is not None else "Create Loan Master",
         form=form,
-        calculator=True,
     )
 
 
@@ -107,6 +109,8 @@ def loan_account_list(request, report_section="loans"):
     if query := request.GET.get("q", "").strip():
         loans = loans.filter(
             Q(reference__icontains=query)
+            | Q(account_number__icontains=query)
+            | Q(product_snapshot__name__icontains=query)
             | Q(member__full_name__icontains=query)
             | Q(member__member_no__icontains=query)
             | Q(existing_reference__icontains=query)
@@ -135,7 +139,7 @@ def loan_account_list(request, report_section="loans"):
     return page(
         request,
         "accounts.html",
-        title="Loan Reports" if report_section == "loan_reports" else "Member Loans",
+        title="Loan Reports" if report_section == "loan_reports" else "Loan Management",
         section=report_section,
         loans=paginated(request, loans),
         statuses=LoanAccount.Status.choices,
@@ -146,56 +150,60 @@ def loan_account_list(request, report_section="loans"):
 @login_required
 def loan_account_create(request):
     service.permission(request.user, "add_loanaccount")
-    product = (
-        LoanMaster.objects.filter(is_active=True, pk=request.GET.get("product")).first()
-        if request.GET.get("product", "").isdigit()
-        else LoanMaster.objects.filter(is_active=True).first()
-    )
-    initial = {}
-    if product:
-        initial = dict(
-            product=product,
-            amount=product.amount,
-            period_months=product.period_months,
-            interest_rate=product.interest_rate,
-        )
+    initial = {"rate_frequency": "annual"}
+    if request.GET.get("product", "").isdigit():
+        initial["loan_name"] = request.GET["product"]
     if request.GET.get("member", "").isdigit():
         initial["member"] = request.GET["member"]
-    form = LoanAccountForm(request.POST or None, actor=request.user, initial=initial)
+    form = LoanDepartmentForm(request.POST or None, actor=request.user, initial=initial)
     if request.method == "POST" and form.is_valid():
         try:
-            loan = service.create_loan(request.user, **form.cleaned_data)
+            loan = service.record_department_loan(request.user, **form.cleaned_data)
         except ValidationError as error:
             form.add_error(None, error_text(error))
         except IntegrityError:
             form.add_error(
-                None,
-                "This loan request or existing reference has already been recorded.",
+                None, "This loan account number or request is already recorded."
             )
         else:
             messages.success(
                 request,
-                "Draft loan created. Submit it for approval before disbursement.",
+                "Loan recorded. Finance can retrieve these details directly from Loan Management.",
             )
             return redirect("loan_account_detail", pk=loan.pk)
-    products = list(
-        LoanMaster.objects.filter(is_active=True).values(
-            "id",
-            "amount",
-            "period_months",
-            "interest_rate",
-            "rate_frequency",
-            "calculation_method",
-            "repayment_structure",
-        )
-    )
     return page(
         request,
         "form.html",
-        title="Assign Member Loan",
+        title="Record Loan Department Details",
         form=form,
-        products=products,
-        calculator=True,
+        department=True,
+    )
+
+
+@login_required
+@require_GET
+def loan_finance(request):
+    service.permission(request.user, "view_loanaccount")
+    params = request.GET.copy()
+    if not params.get("month"):
+        params["month"] = timezone.localdate().strftime("%Y-%m")
+    form = LoanFinanceForm(params, actor=request.user)
+    data = None
+    if form.is_valid():
+        from .loan_finance import finance_data
+
+        data = finance_data(request.user, **form.cleaned_data)
+    if request.GET.get("format") == "json":
+        if data is None:
+            return JsonResponse({"errors": form.errors.get_json_data()}, status=400)
+        return JsonResponse(data)
+    return page(
+        request,
+        "finance.html",
+        section="loan_finance",
+        title="Finance Loan Information",
+        form=form,
+        data=data,
     )
 
 
@@ -233,8 +241,8 @@ def loan_account_detail(request, pk):
     today = timezone.localdate()
     return page(
         request,
-        "detail.html",
-        title=loan.reference,
+        "detail.html" if loan.department_record else "legacy_detail.html",
+        title=str(loan),
         loan=loan,
         schedule=current,
         old_schedule=history,
@@ -624,11 +632,11 @@ def loan_deduction_detail(request, pk):
                                 snap["product_name"],
                                 line.instalment.number,
                                 line.instalment.due_date,
-                                line.principal,
-                                line.interest,
-                                line.charges,
-                                line.total,
-                                snap["outstanding"],
+                                format_currency(line.principal),
+                                format_currency(line.interest),
+                                format_currency(line.charges),
+                                format_currency(line.total),
+                                format_currency(snap["outstanding"]),
                                 snap["remaining_months"],
                             ]
                         ]
@@ -653,12 +661,21 @@ def loan_deduction_detail(request, pk):
                             row["snapshot"]["name"],
                             row["snapshot"]["computer_no"],
                             row["snapshot"]["ledger"],
-                            *row["cells"],
-                            row["total"],
+                            *[format_currency(value) for value in row["cells"]],
+                            format_currency(row["total"]),
                         ]
                     ]
                 )
-            writer.writerow(["Total", "", "", "", *matrix["totals"], matrix["total"]])
+            writer.writerow(
+                [
+                    "Total",
+                    "",
+                    "",
+                    "",
+                    *[format_currency(value) for value in matrix["totals"]],
+                    format_currency(matrix["total"]),
+                ]
+            )
         return response
     return page(
         request,

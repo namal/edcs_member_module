@@ -1,5 +1,7 @@
 {% extends 'base.html' %}
 
+{% load currency %}
+
 {% block content %}
   <p class="eyebrow mb-2">Reports / Monthly Salary Deduction Report</p>
   <h1 class="page-title">{{ report.reference }}</h1>
@@ -86,7 +88,7 @@
           <div>
             <h3 class="section-title mb-3">Member account contributions</h3>
             {% for item in line.breakdown.accounts %}
-              <p>{{ item.name }}: Rs. {{ item.amount }}</p>
+              <p>{{ item.name }}: Rs. {{ item.amount|currency }}</p>
             {% empty %}
               <p>No member contribution plan amounts.</p>
             {% endfor %}
@@ -96,7 +98,7 @@
             {% for item in line.breakdown.loans %}
               <p>{{ item.reference }} · {{ item.product }} · {{ item.due_date }}</p>
               <p class="field-help mb-2">
-                Principal {{ item.principal }} / interest {{ item.interest }} / recoveries {{ item.charges }} · Total {{ item.amount }}
+                Principal {{ item.principal|currency }} / interest {{ item.interest|currency }} / recoveries {{ item.charges|currency }} · Total {{ item.amount|currency }}
               </p>
             {% empty %}
               <p>No applicable monthly loan instalments.</p>
@@ -106,7 +108,7 @@
             <h3 class="section-title mb-3">Additional deductions</h3>
             {% for item in line.breakdown.other %}
               <p>
-                {{ item.name }}: Rs. {{ item.amount }} ·
+                {{ item.name }}: Rs. {{ item.amount|currency }} ·
                 {% if item.frequency == 'one_time' %}
                   One time
                 {% else %}

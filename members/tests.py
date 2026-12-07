@@ -769,7 +769,9 @@ class MemberWorkflowTests(TestCase):
     def test_department_labels_in_registration_master_data_and_permissions(self):
         response = self.client.get(reverse("member_create"))
         self.assertEqual(response.context["form"].fields["school"].label, "Department")
-        self.assertContains(response, "Department dropdown")
+        self.assertContains(
+            response, "Selecting a department fills its location automatically."
+        )
         self.assertIn(
             "Departments",
             [module["label"] for module in response.context["master_modules"]],

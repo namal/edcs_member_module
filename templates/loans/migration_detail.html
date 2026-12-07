@@ -1,5 +1,7 @@
 {% extends 'base.html' %}
 
+{% load currency %}
+
 {% block content %}
   {% include 'loans/nav.html' %}
   <h1 class="page-title mb-6">{{ batch.filename }}</h1>
@@ -32,10 +34,12 @@
               <p class="field-help">Ledger {{ row.ledger_number }}</p>
             </td>
             <td>{{ row.existing_reference }}</td>
-            <td>{{ row.amount }} / {{ row.period_months }} / {{ row.interest_rate }}%</td>
-            <td>{{ row.outstanding_principal }} / {{ row.outstanding_interest }} / {{ row.overdue_amount }}</td>
+            <td>{{ row.amount|currency }} / {{ row.period_months }} / {{ row.interest_rate }}%</td>
+            <td>
+              {{ row.outstanding_principal|currency }} / {{ row.outstanding_interest|currency }} / {{ row.overdue_amount|currency }}
+            </td>
             <td>{{ row.remaining_months }}</td>
-            <td>{{ row.monthly_principal }} / {{ row.monthly_interest }}</td>
+            <td>{{ row.monthly_principal|currency }} / {{ row.monthly_interest|currency }}</td>
             <td>{{ row.migration_date }} / {{ row.first_repayment_date }}</td>
           </tr>
         {% endfor %}

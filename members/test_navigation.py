@@ -68,7 +68,7 @@ class SidebarNavigationTests(TestCase):
         children = response.context["sidebar_groups"][0]["children"]
         self.assertEqual(
             [(c["label"], c["url"]) for c in children],
-            [("Assign member loan", "loan_account_create")],
+            [("Record approved loan", "loan_account_create")],
         )
         self.grant("approve_loanaccount")
         response = self.client.get(reverse("dashboard"))
@@ -124,12 +124,12 @@ class SidebarNavigationTests(TestCase):
         self.assertEqual(html.count("Member directory"), 1)
 
     def test_add_only_breadcrumb_does_not_link_to_a_forbidden_list(self):
-        self.grant("add_loanmaster")
-        html = self.breadcrumb(self.client.get(reverse("loan_master_create")))
+        self.grant("add_loanaccount")
+        html = self.breadcrumb(self.client.get(reverse("loan_account_create")))
         self.assertIn("Loans", html)
-        self.assertIn('aria-current="page">Create Loan Master</span>', html)
-        self.assertNotIn(f'href="{reverse("loan_master_list")}"', html)
-        self.assertNotIn(f'href="{reverse("loan_master_create")}"', html)
+        self.assertIn('aria-current="page">Record Loan Department Details</span>', html)
+        self.assertNotIn(f'href="{reverse("loan_account_list")}"', html)
+        self.assertNotIn(f'href="{reverse("loan_account_create")}"', html)
 
     def test_audit_breadcrumb_does_not_link_regular_users_to_admin_landing(self):
         self.grant("view_auditlog")

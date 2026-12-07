@@ -1,5 +1,7 @@
 {% extends 'base.html' %}
 
+{% load currency %}
+
 {% block content %}
   <div class="mb-7 flex flex-wrap justify-between gap-4">
     <div>
@@ -93,7 +95,7 @@
             <div>
               <dt class="detail-label">{{ field.label }}</dt>
               <dd class="break-words text-sm">
-                {{ field.value|default_if_none:'Not recorded' }}
+                {{ field.value|currency_field:field.label|default_if_none:'Not recorded' }}
               </dd>
             </div>
           {% endfor %}
@@ -168,7 +170,7 @@
                       <div>
                         <dt class="font-semibold text-xs">{{ field.label }}</dt>
                         <dd class="max-w-xs break-words text-xs">
-                          {{ field.value|default_if_none:'—' }}
+                          {{ field.value|currency_field:field.label|default_if_none:'—' }}
                         </dd>
                       </div>
                     {% endfor %}

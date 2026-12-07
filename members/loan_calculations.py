@@ -117,6 +117,65 @@ def calculate_schedule(
     )
 
 
+def department_schedule(
+    principal,
+    months,
+    rate,
+    monthly_principal,
+    monthly_interest,
+    first_due,
+    frequency="annual",
+):
+    """Retain department-supplied amounts; only the last principal reconciles cents."""
+    # Validate the amount, period, rate and calendar without deriving interest.
+    try:
+        rate = Decimal(str(rate))
+    except (InvalidOperation, ValueError, TypeError):
+        raise ValidationError("Enter a valid loan interest rate.")
+    if not rate.is_finite() or not ZERO <= rate <= 100:
+        raise ValidationError("Interest rate must be between 0 and 100 percent.")
+    terms = calculate_schedule(
+        principal, months, 0, frequency=frequency, first_due=first_due
+    )
+    principal = money(principal)
+    months = int(months)
+    monthly_principal, monthly_interest = money(monthly_principal), money(
+        monthly_interest
+    )
+    final_principal = principal - monthly_principal * (months - 1)
+    if (
+        monthly_principal <= 0
+        or monthly_interest < 0
+        or final_principal <= 0
+        or abs(final_principal - monthly_principal) > CENT * months
+        or monthly_principal + monthly_interest > Decimal("999999999999.99")
+        or monthly_interest * months > Decimal("999999999999.99")
+    ):
+        raise ValidationError(
+            "Monthly principal must repay the approved amount over the repayment period "
+            "(allowing a final rounding adjustment). Enter a nonnegative monthly interest amount."
+        )
+    remaining = principal
+    for index, row in enumerate(terms["rows"]):
+        part = monthly_principal if index < months - 1 else final_principal
+        row.update(
+            opening_principal=remaining,
+            principal=part,
+            interest=monthly_interest,
+            total=part + monthly_interest,
+            closing_principal=remaining - part,
+        )
+        remaining -= part
+    return dict(
+        rows=terms["rows"],
+        monthly_principal=monthly_principal,
+        monthly_interest=monthly_interest,
+        monthly_payment=monthly_principal + monthly_interest,
+        total_interest=monthly_interest * months,
+        total_repayment=principal + monthly_interest * months,
+    )
+
+
 def migrated_schedule(
     principal,
     interest,

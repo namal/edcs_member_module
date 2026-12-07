@@ -1,5 +1,7 @@
 {% extends 'base.html' %}
 
+{% load currency %}
+
 {% block content %}
   {% include 'loans/nav.html' %}
   <h1 class="page-title mb-6">{{ batch.zonal_office }} · {{ batch.month|date:'F Y' }}</h1>
@@ -26,8 +28,8 @@
             <td>{{ row.snapshot.member_no }} · {{ row.snapshot.name }}</td>
             <td>{{ row.snapshot.computer_no }}</td>
             <td>{{ row.snapshot.ledger }}</td>
-            {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
-            <td>{{ row.total }}</td>
+            {% for cell in row.cells %}<td>{{ cell|currency }}</td>{% endfor %}
+            <td>{{ row.total|currency }}</td>
           </tr>
         {% empty %}
           <tr>
@@ -38,8 +40,8 @@
           <th>Total</th>
           <td></td>
           <td></td>
-          {% for amount in totals %}<th>{{ amount }}</th>{% endfor %}
-          <th>{{ total }}</th>
+          {% for amount in totals %}<th>{{ amount|currency }}</th>{% endfor %}
+          <th>{{ total|currency }}</th>
         </tr>
       </tbody>
     </table>
@@ -72,11 +74,11 @@
                      href="{% url 'loan_account_detail' line.instalment.loan_id %}">{{ line.payroll_snapshot.loan_reference }}</a> · {{ line.payroll_snapshot.product_name }}
                 </td>
                 <td>{{ line.instalment.due_date }} / {{ line.instalment.number }}</td>
-                <td>{{ line.principal }}</td>
-                <td>{{ line.interest }}</td>
-                <td>{{ line.charges }}</td>
-                <td>{{ line.total }}</td>
-                <td>{{ line.payroll_snapshot.outstanding }}</td>
+                <td>{{ line.principal|currency }}</td>
+                <td>{{ line.interest|currency }}</td>
+                <td>{{ line.charges|currency }}</td>
+                <td>{{ line.total|currency }}</td>
+                <td>{{ line.payroll_snapshot.outstanding|currency }}</td>
                 <td>{{ line.payroll_snapshot.remaining_months }}</td>
                 <td>{{ line.instalment.payment_status }}</td>
               </tr>

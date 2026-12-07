@@ -1,3 +1,5 @@
+{% load currency %}
+
 <div class="overflow-x-auto">
   <table class="data-table">
     <thead>
@@ -22,15 +24,15 @@
         <tr>
           <td>{{ row.version }} / {{ row.number }}</td>
           <td>{{ row.due_date }}</td>
-          <td>{{ row.opening_principal }}</td>
-          <td>{{ row.principal }}</td>
-          <td>{{ row.interest }}</td>
-          <td>{{ row.charges }}</td>
-          <td>{{ row.total }}</td>
-          <td>{{ row.received }}</td>
-          <td>{{ row.interest_waived }}</td>
-          <td>{{ row.outstanding }}</td>
-          <td>{{ row.closing_principal }}</td>
+          <td>{{ row.opening_principal|currency }}</td>
+          <td>{{ row.principal|currency }}</td>
+          <td>{{ row.interest|currency }}</td>
+          <td>{{ row.charges|currency }}</td>
+          <td>{{ row.total|currency }}</td>
+          <td>{{ row.received|currency }}</td>
+          <td>{{ row.interest_waived|currency }}</td>
+          <td>{{ row.outstanding|currency }}</td>
+          <td>{{ row.closing_principal|currency }}</td>
           <td>{{ row.received_on|default:'—' }}</td>
           <td>
             {{ row.payment_status }}

@@ -12,37 +12,31 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th>Code / name</th>
-          <th>Default principal / months</th>
-          <th>Interest</th>
-          <th>First monthly P / I / total</th>
-          <th>Total interest / repayment</th>
-          <th>Status</th>
+          <th>Loan ID</th>
+          <th>Loan name</th>
+          <th>Interest rate</th>
           <th></th>
         </tr>
       </thead>
       <tbody>
         {% for product in products %}
           <tr>
-            <td>{{ product.code }} · {{ product.name }}</td>
-            <td>{{ product.amount }} / {{ product.period_months }}</td>
-            <td>
-              {{ product.interest_rate }}% {{ product.get_rate_frequency_display }} · {{ product.get_calculation_method_display }}
-            </td>
-            <td>
-              {{ product.calculation.monthly_principal }} / {{ product.calculation.monthly_interest }} / {{ product.calculation.monthly_payment }}
-            </td>
-            <td>{{ product.calculation.total_interest }} / {{ product.calculation.total_repayment }}</td>
-            <td>{{ product.is_active|yesno:'Active,Inactive' }}</td>
+            <td>{{ product.code }}</td>
+            <td>{{ product.name }}</td>
+            <td>{{ product.interest_rate }}%</td>
             <td>
               {% if perms.members.change_loanmaster %}
                 <a class="text-link" href="{% url 'loan_master_edit' product.pk %}">Edit</a>
+              {% endif %}
+              {% if perms.members.add_loanaccount and product.is_active %}
+                <a class="text-link"
+                   href="{% url 'loan_account_create' %}?product={{ product.pk }}">Record loan details</a>
               {% endif %}
             </td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="7">No loan products configured.</td>
+            <td colspan="4">No loans configured. Create a Loan Master before recording loan details.</td>
           </tr>
         {% endfor %}
       </tbody>

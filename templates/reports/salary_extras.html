@@ -1,5 +1,7 @@
 {% extends 'base.html' %}
 
+{% load currency %}
+
 {% block content %}
   <p class="eyebrow">Reports / Salary deductions</p>
   <h1 class="page-title mb-6">Additional deductions</h1>
@@ -30,7 +32,7 @@
           <tr>
             <td>{{ item.member }}</td>
             <td>{{ item.deduction_type }}</td>
-            <td>{{ item.amount }}</td>
+            <td>{{ item.amount|currency }}</td>
             <td>{{ item.get_frequency_display }}</td>
             <td>{{ item.effective_from }} – {{ item.effective_to|default:'Ongoing / one-time date' }}</td>
             <td>{{ item.is_active|yesno:'Active,Inactive' }}</td>

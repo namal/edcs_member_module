@@ -12,6 +12,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.db.models.deletion import ProtectedError
 from django.utils import timezone
+from .currency import format_currency
 
 from .models import (
     DepositInterestYear,
@@ -682,7 +683,7 @@ def _post_interest_quarter(pk, number, *, actor, today):
             credit=amount,
             source=PaymentTransaction.Source.INTEREST,
             reference=f"INTEREST-{account.pk}-{start.isoformat()}",
-            description=f"Quarterly interest for {account.name}: minimum LKR {quarter['minimum']}, annual rate {quarter['annual_rate']}%, {quarter['eligible_months']}/12 eligible months ({start} to {end}).",
+            description=f"Quarterly interest for {account.name}: minimum LKR {format_currency(quarter['minimum'])}, annual rate {quarter['annual_rate']}%, {quarter['eligible_months']}/12 eligible months ({start} to {end}).",
             created_by=actor,
         )
         entry._quarter_interest_posting = True

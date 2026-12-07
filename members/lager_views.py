@@ -7,6 +7,7 @@ from django.http import HttpResponseBadRequest, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET
+from .currency import format_currency
 
 from .lager_activity import (
     activity_groups,
@@ -101,7 +102,11 @@ def activity_csv(lager, events):
                 lager.district.name,
                 lager.zonal_office.name,
                 *[
-                    event[key]
+                    (
+                        format_currency(event[key])
+                        if key in ("event_debit", "event_credit", "event_amount")
+                        else event[key]
+                    )
                     for key in (
                         "event_date",
                         "event_member_no",

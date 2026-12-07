@@ -6,6 +6,7 @@
     ['monthly_payment', 'monthly_principal', 'monthly_interest'],
   ];
   const cents = (raw) => {
+    raw = Currency.raw(raw);
     if (!/^\d*(?:\.\d{0,2})?$/.test(raw)) return null;
     const [whole, fraction = ''] = raw.split('.');
     return BigInt(whole || '0') * 100n + BigInt((fraction + '00').slice(0, 2));
@@ -22,6 +23,7 @@
       }
       const amount = a + b;
       total.value = `${amount / 100n}.${String(amount % 100n).padStart(2, '0')}`;
+      Currency.refresh(total);
     }
   }
   form.addEventListener('input', openingTotals);
@@ -44,7 +46,7 @@
       'calculation_method',
     ]) {
       const field = form.elements.namedItem(key);
-      if (field && field.value) query.set(key, field.value);
+      if (field && field.value) query.set(key, Currency.raw(field.value));
     }
     try {
       const response = await fetch(`${form.dataset.calculator}?${query}`, {
@@ -55,7 +57,7 @@
         preview.textContent = result.error || 'Enter valid loan terms.';
         return;
       }
-      preview.textContent = `First monthly principal: LKR ${result.monthly_principal} · Interest: LKR ${result.monthly_interest} · Total: LKR ${result.monthly_payment} · Total interest: LKR ${result.total_interest} · Total repayment: LKR ${result.total_repayment}`;
+      preview.textContent = `First monthly principal: LKR ${Currency.format(result.monthly_principal)} · Interest: LKR ${Currency.format(result.monthly_interest)} · Total: LKR ${Currency.format(result.monthly_payment)} · Total interest: LKR ${Currency.format(result.total_interest)} · Total repayment: LKR ${Currency.format(result.total_repayment)}`;
     } catch (error) {
       if (error.name !== 'AbortError')
         preview.textContent =
@@ -71,7 +73,10 @@
     if (product)
       for (const key of ['amount', 'period_months', 'interest_rate']) {
         const field = form.elements.namedItem(key);
-        if (field) field.value = product[key];
+        if (field) {
+          field.value = product[key];
+          Currency.refresh(field);
+        }
       }
     calculate();
   });

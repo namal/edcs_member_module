@@ -14,6 +14,7 @@ from .loan_calculations import (
     migrated_schedule,
     ZERO,
     month_date,
+    department_schedule,
 )
 from .loan_models import (
     LoanMaster,
@@ -436,6 +437,16 @@ def submit_loan(actor, pk):
 
 
 def _schedule(loan):
+    if loan.department_record:
+        return department_schedule(
+            loan.amount,
+            loan.period_months,
+            loan.interest_rate,
+            loan.monthly_principal,
+            loan.monthly_interest,
+            loan.first_repayment_date,
+            loan.rate_frequency,
+        )
     if loan.is_migrated:
         return migrated_schedule(
             loan.opening_principal,
@@ -483,6 +494,138 @@ def _install(loan, calc):
             for row in calc["rows"]
         ]
     )
+
+
+@transaction.atomic
+def record_department_loan(
+    actor,
+    *,
+    member,
+    loan_name,
+    account_number,
+    amount,
+    period_months,
+    rate_frequency,
+    monthly_principal,
+    monthly_interest,
+    first_repayment_date,
+    notes="",
+    operation_key=None,
+    monthly_payment=None,
+):
+    """Record an already approved loan once, immediately available to Finance."""
+    permission(actor, "add_loanaccount")
+    member = _member(actor, member.pk)
+    from django import forms
+    from .lifecycle import validated_ledgers
+
+    first = forms.DateField().clean(first_repayment_date)
+    try:
+        product = LoanMaster.objects.select_for_update().get(
+            pk=getattr(loan_name, "pk", None),
+            is_active=True,
+        )
+    except LoanMaster.DoesNotExist:
+        raise ValidationError("Select an active loan name created in Loan Master.")
+    name = product.name
+    interest_rate = product.interest_rate
+    number = account_number.strip().upper()
+    if not name or len(name) > 150 or not number or len(number) > 100:
+        raise ValidationError(
+            "Enter a loan name and loan account number within the supported lengths."
+        )
+    calc = department_schedule(
+        amount,
+        period_months,
+        interest_rate,
+        monthly_principal,
+        monthly_interest,
+        first,
+        rate_frequency,
+    )
+    key = operation_key or uuid4()
+    prior = LoanAccount.objects.filter(operation_key=key).first()
+    if prior:
+        if (
+            not prior.department_record
+            or prior.member_id != member.pk
+            or prior.product_id != product.pk
+            or prior.account_number != number
+            or prior.loan_name != name
+            or prior.amount != money(amount)
+            or prior.period_months != int(period_months)
+            or prior.interest_rate != Decimal(str(interest_rate))
+            or prior.rate_frequency != rate_frequency
+            or prior.monthly_principal != calc["monthly_principal"]
+            or prior.monthly_interest != calc["monthly_interest"]
+            or prior.first_repayment_date != first
+            or prior.notes != notes
+        ):
+            raise ValidationError(
+                "This request was already used for different loan details."
+            )
+        return prior
+    if LoanAccount.objects.filter(account_number=number).exists():
+        raise ValidationError("This loan account number is already recorded.")
+    with writing(actor):
+        loan = LoanAccount(
+            member=member,
+            ledger=validated_ledgers(member).get(),
+            product=product,
+            operation_key=key,
+            account_number=number,
+            department_record=True,
+            amount=money(amount),
+            period_months=period_months,
+            interest_rate=interest_rate,
+            rate_frequency=rate_frequency,
+            calculation_method="flat",
+            first_repayment_date=first,
+            monthly_principal=calc["monthly_principal"],
+            monthly_interest=calc["monthly_interest"],
+            monthly_payment=calc["monthly_payment"],
+            total_interest=calc["total_interest"],
+            opening_principal=money(amount),
+            opening_interest=calc["total_interest"],
+            outstanding_principal=money(amount),
+            outstanding_interest=calc["total_interest"],
+            status="active",
+            approval_date=timezone.localdate(),
+            product_snapshot=dict(
+                name=name,
+                amount=str(money(amount)),
+                period_months=int(period_months),
+                interest_rate=str(interest_rate),
+                rate_frequency=rate_frequency,
+                source="loan_department",
+            ),
+            notes=notes,
+            created_by=actor,
+        )
+        loan.full_clean()
+        loan.save()
+        _install(loan, calc)
+        _decision(
+            loan,
+            actor,
+            "department_recorded",
+            "",
+            reason=notes,
+            day=loan.approval_date,
+            extra=dict(
+                account_number=number,
+                loan_name=name,
+                approved_amount=str(loan.amount),
+                period_months=loan.period_months,
+                interest_rate=str(loan.interest_rate),
+                rate_frequency=rate_frequency,
+                monthly_principal=str(loan.monthly_principal),
+                monthly_interest=str(loan.monthly_interest),
+                monthly_payment=str(loan.monthly_payment),
+                commencement_date=str(first),
+            ),
+        )
+    return loan
 
 
 @transaction.atomic
@@ -620,9 +763,14 @@ def post_repayment(
         )
     if loan.status not in ("active", "overdue"):
         raise ValidationError("Only active or overdue loans accept repayments.")
-    if day < (loan.migration_date if loan.is_migrated else loan.disbursed_on):
+    opening_date = (
+        loan.approval_date
+        if loan.department_record
+        else loan.migration_date if loan.is_migrated else loan.disbursed_on
+    )
+    if day < opening_date:
         raise ValidationError(
-            "Payment cannot predate disbursement or the migrated opening balance."
+            "Payment cannot predate the loan record, disbursement or migrated opening balance."
         )
     latest = loan.postings.filter(kind="repayment").order_by("-posted_on").first()
     if latest and day < latest.posted_on:
@@ -1149,6 +1297,8 @@ def deduction_matrix(batch, actor):
 def balances_as_of(loan, day):
     """Rebuild debt from retained opening balances and immutable financial postings."""
     p = i = c = ZERO
+    if loan.department_record and loan.approval_date <= day:
+        p, i = loan.opening_principal, loan.opening_interest
     if loan.is_migrated and loan.migration_date <= day and loan.approval_date:
         p, i = loan.opening_principal, loan.opening_interest
     for entry in loan.postings.filter(posted_on__lte=day).order_by("posted_on", "pk"):

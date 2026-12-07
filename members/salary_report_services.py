@@ -633,7 +633,7 @@ def deliver_email(pk):
         payload = report_pdf(submission.report)
         message = EmailMessage(
             subject=f"EDCS salary deduction schedule · {submission.report.month:%B %Y} · {submission.report.reference}",
-            body=f'Please find the finalised Monthly Salary Deduction Schedule for {submission.report.office_snapshot["name"]}, {submission.report.month:%B %Y}.\nReference: {submission.report.reference}\nTotal members: {submission.report.total_members}\nGrand total: LKR {submission.report.grand_total}',
+            body=f'Please find the finalised Monthly Salary Deduction Schedule for {submission.report.office_snapshot["name"]}, {submission.report.month:%B %Y}.\nReference: {submission.report.reference}\nTotal members: {submission.report.total_members}\nGrand total: LKR {submission.report.grand_total:,.2f}',
             from_email=settings.DEFAULT_FROM_EMAIL,
             to=[submission.recipient],
         )

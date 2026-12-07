@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
+from .currency_forms import CurrencyInputMixin
 
 from .models import (
     DepartmentType,
@@ -88,7 +89,7 @@ def location_fields(form, office_field):
         form.fields[name].help_text = "Filled automatically from the selected branch."
 
 
-class StyledModelForm(forms.ModelForm):
+class StyledModelForm(CurrencyInputMixin, forms.ModelForm):
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.user = user

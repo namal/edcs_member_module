@@ -1,0 +1,484 @@
+{% extends 'base.html' %}
+
+{% load currency %}
+
+{% block content %}
+  {% include 'loans/nav.html' %}
+  <div class="mb-6">
+    <p class="eyebrow">{{ loan.product.name }}</p>
+    <h1 class="page-title">{{ loan.reference }}</h1>
+    <p class="muted mt-3">{{ loan.member }} · {{ loan.effective_status }} · Ledger {{ loan.ledger.reference }}</p>
+  </div>
+  <section class="card mb-6">
+    <dl class="form-grid p-6">
+      <div>
+        <dt class="detail-label">Loan principal / current term</dt>
+        <dd>
+          {{ loan.amount|currency }} / {{ loan.period_months }} months
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">Interest terms</dt>
+        <dd>
+          {{ loan.interest_rate }}% {{ loan.rate_frequency|capfirst }} · {{ loan.calculation_method|capfirst }} · Equal principal
+          <p class="field-help">
+            Loan Master defaults at assignment: LKR {{ loan.product_snapshot.amount|currency }} / {{ loan.product_snapshot.period_months }} months / {{ loan.product_snapshot.interest_rate }}% {{ loan.product_snapshot.rate_frequency }}.
+          </p>
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">First monthly principal / interest / payment</dt>
+        <dd>
+          {{ loan.monthly_principal|currency }} / {{ loan.monthly_interest|currency }} / {{ loan.monthly_payment|currency }}
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">Outstanding principal / interest / recoveries</dt>
+        <dd>
+          {{ loan.outstanding_principal|currency }} / {{ loan.outstanding_interest|currency }} / {{ loan.outstanding_charges|currency }}
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">Total owed / remaining months</dt>
+        <dd>
+          {{ loan.outstanding_total|currency }} / {{ loan.remaining_months }}
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">Approval date / authorised user</dt>
+        <dd>
+          {{ loan.approval_date|default:'Pending' }} / {{ loan.approved_by|default:'—' }}
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">Disbursement / next scheduled start</dt>
+        <dd>
+          {{ loan.disbursed_on|default:'No new disbursement' }} / {{ loan.first_repayment_date }}
+        </dd>
+      </div>
+      {% if loan.is_migrated %}
+        <div>
+          <dt class="detail-label">Verified opening balance</dt>
+          <dd>
+            {{ loan.existing_reference }} · {{ loan.migration_date }} · P {{ loan.opening_principal|currency }} / I {{ loan.opening_interest|currency }} / overdue {{ loan.opening_overdue|currency }} · {{ loan.remaining_months_at_migration }} months
+          </dd>
+        </div>
+      {% endif %}
+      <div>
+        <dt class="detail-label">Notes</dt>
+        <dd>
+          {{ loan.notes|default:'—' }}
+        </dd>
+      </div>
+    </dl>
+  </section>
+  {% if loan.status == 'draft' %}
+    {% if perms.members.change_loanaccount or loan.is_migrated and perms.members.add_loanmigrationbatch or perms.members.add_loanaccount and loan.created_by_id == request.user.pk %}
+      <form method="post"
+            action="{% url 'loan_action' loan.pk %}"
+            class="form-section">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="submit">
+        <button class="btn btn-primary">Submit for approval</button>
+      </form>
+    {% endif %}
+    {% if not loan.is_migrated and perms.members.change_loanaccount %}
+      <details class="form-section">
+        <summary class="section-title">Edit draft terms</summary>
+        <form method="post"
+              action="{% url 'loan_action' loan.pk %}"
+              class="form-grid mt-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="edit">
+          <label>
+            Principal
+            <input class="field-input"
+                   name="amount"
+                   type="number"
+                   min="0.01"
+                   step="0.01"
+                   value="{{ loan.amount }}"
+                   required>
+          </label>
+          <label>
+            Months
+            <input class="field-input"
+                   name="period_months"
+                   type="number"
+                   min="1"
+                   max="1200"
+                   value="{{ loan.period_months }}"
+                   required>
+          </label>
+          <label>
+            First repayment date
+            <input class="field-input"
+                   name="day"
+                   type="date"
+                   value="{{ loan.first_repayment_date|date:'Y-m-d' }}"
+                   required>
+          </label>
+          {% if perms.members.override_loanrate %}
+            <label>
+              Interest rate
+              <input class="field-input"
+                     name="interest_rate"
+                     type="number"
+                     step="0.0001"
+                     min="0"
+                     max="100"
+                     value="{{ loan.interest_rate }}">
+            </label>
+          {% endif %}
+          <label>
+            Notes<textarea class="field-input" name="reason">{{ loan.notes }}</textarea>
+          </label>
+          <button class="btn btn-primary">Save draft</button>
+        </form>
+      </details>
+    {% endif %}
+  {% endif %}
+  {% if loan.status == 'pending' and perms.members.approve_loanaccount %}
+    <form method="post"
+          action="{% url 'loan_action' loan.pk %}"
+          class="form-section">
+      {% csrf_token %}
+      <h2 class="section-title">Loan approval · Level {{ loan.approval_step|add:'1' }}</h2>
+      <div class="form-grid mt-4">
+        <label>
+          Loan approval date
+          <input type="date"
+                 name="day"
+                 class="field-input"
+                 max="{{ today|date:'Y-m-d' }}"
+                 required>
+        </label>
+        <label>
+          Decision remarks / rejection reason<textarea name="reason" class="field-input"></textarea>
+        </label>
+      </div>
+      <div class="form-actions mt-4">
+        <button class="btn btn-primary" name="action" value="approve">Approve loan</button>
+        <button class="btn btn-secondary" name="action" value="reject">Return for correction</button>
+      </div>
+    </form>
+  {% endif %}
+  {% if loan.status == 'approved' and not loan.is_migrated and perms.members.disburse_loanaccount %}
+    <form method="post"
+          action="{% url 'loan_action' loan.pk %}"
+          class="form-section">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="disburse">
+      <input type="hidden" name="operation_key" value="{{ operation_key }}">
+      <h2 class="section-title">Post approved disbursement</h2>
+      <p class="field-help mt-3">
+        This loan is approved, but no disbursement has been posted. Enter the actual disbursement date and click Disburse loan to create the repayment schedule. Then generate the monthly deductions again.
+      </p>
+      <div class="form-grid mt-4">
+        <label>
+          Disbursement date
+          <input class="field-input"
+                 name="day"
+                 type="date"
+                 min="{{ loan.approval_date|date:'Y-m-d' }}"
+                 max="{{ disbursement_latest|date:'Y-m-d' }}"
+                 aria-describedby="disbursement-date-help"
+                 required>
+          <span class="field-help" id="disbursement-date-help">
+            Allowed dates: {{ loan.approval_date|date:'j F Y' }} to {{ disbursement_latest|date:'j F Y' }}.
+            The date must be on or after approval and on or before the first repayment date, and cannot be in the future.
+            If these dates are incorrect, use Return to draft under Loan status action to correct the loan and obtain approval again.
+          </span>
+        </label>
+        <label>
+          Financial reference
+          <input class="field-input" name="reference" maxlength="100">
+        </label>
+      </div>
+      <button class="btn btn-primary mt-4">Disburse loan</button>
+    </form>
+  {% endif %}
+  {% if loan.status == 'active' or loan.status == 'overdue' %}
+    {% if perms.members.add_loanrepayment %}
+      <form method="post"
+            action="{% url 'loan_action' loan.pk %}"
+            class="form-section">
+        {% csrf_token %}
+        <input type="hidden" name="operation_key" value="{{ operation_key }}">
+        <h2 class="section-title">Record actual received repayment</h2>
+        <p class="field-help mt-3">
+          Allocates the receipt to the earliest unpaid instalment, interest then approved recoveries then principal. Partial and additional receipts retain their financial references. Settlement follows this loan's saved interest-waiver setting.
+        </p>
+        <div class="form-grid mt-4">
+          <label>
+            Amount received (LKR)
+            <input class="field-input"
+                   name="amount"
+                   type="number"
+                   min="0.01"
+                   step="0.01"
+                   required>
+          </label>
+          <label>
+            Received date
+            <input class="field-input"
+                   name="day"
+                   type="date"
+                   max="{{ today|date:'Y-m-d' }}"
+                   required>
+          </label>
+          <label>
+            Receipt / reconciliation reference
+            <input class="field-input" name="reference" maxlength="100">
+          </label>
+          <label>
+            Remarks<textarea class="field-input" name="reason"></textarea>
+          </label>
+        </div>
+        <label class="flex gap-3 mt-5">
+          <input class="field-check" type="checkbox" name="confirmed" required>
+          Payment was actually received and reconciled.
+        </label>
+        <div class="form-actions mt-4">
+          <button class="btn btn-primary" name="action" value="repay">Post repayment</button>
+          <button class="btn btn-secondary" name="action" value="settle">Post full early settlement</button>
+        </div>
+      </form>
+    {% endif %}
+    {% if perms.members.approve_loanaccount %}
+      <details class="form-section">
+        <summary class="section-title">Approve an additional recovery</summary>
+        <form method="post"
+              action="{% url 'loan_action' loan.pk %}"
+              class="form-grid mt-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="recover">
+          <input type="hidden" name="operation_key" value="{{ operation_key }}">
+          <label>
+            Recovery amount
+            <input class="field-input"
+                   name="amount"
+                   type="number"
+                   min="0.01"
+                   step="0.01"
+                   required>
+          </label>
+          <label>
+            Due date
+            <input class="field-input" name="day" type="date" required>
+          </label>
+          <label>
+            Approval reason<textarea class="field-input" name="reason" required></textarea>
+          </label>
+          <button class="btn btn-primary">Approve recovery</button>
+        </form>
+      </details>
+    {% endif %}
+    {% if perms.members.reschedule_loanaccount %}
+      <details class="form-section">
+        <summary class="section-title">Request controlled rescheduling</summary>
+        <form method="post"
+              action="{% url 'loan_action' loan.pk %}"
+              class="form-grid mt-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="amend">
+          <label>
+            New remaining months
+            <input class="field-input"
+                   name="period_months"
+                   type="number"
+                   min="1"
+                   max="1200"
+                   required>
+          </label>
+          <label>
+            Interest rate
+            <input class="field-input"
+                   name="interest_rate"
+                   type="number"
+                   step="0.0001"
+                   min="0"
+                   max="100"
+                   value="{{ loan.interest_rate }}"
+                   {% if not perms.members.override_loanrate %}readonly{% endif %}
+                   required>
+          </label>
+          <label>
+            New first repayment date
+            <input class="field-input"
+                   name="day"
+                   type="date"
+                   min="{{ today|date:'Y-m-d' }}"
+                   required>
+          </label>
+          <label>
+            Reason<textarea class="field-input" name="reason" required></textarea>
+          </label>
+          <p class="field-help">
+            Approval preserves prior schedules and receipts, carries unpaid due interest and recoveries, and recalculates future interest on the remaining principal.
+          </p>
+          <button class="btn btn-primary">Submit rescheduling for approval</button>
+        </form>
+      </details>
+    {% endif %}
+  {% endif %}
+  {% if perms.members.change_loanaccount and loan.status != 'settled' and loan.status != 'cancelled' %}
+    <details class="form-section">
+      <summary class="section-title">Loan status action</summary>
+      <form method="post" action="{% url 'loan_action' loan.pk %}" class="mt-4">
+        {% csrf_token %}
+        <label>
+          Reason<textarea class="field-input" name="reason" required></textarea>
+        </label>
+        <div class="form-actions mt-4">
+          {% if loan.status == 'draft' or loan.status == 'pending' or loan.status == 'approved' %}
+            <button class="btn btn-secondary" name="action" value="cancel">Cancel undisbursed request</button>
+            {% if loan.status != 'draft' %}
+              <button class="btn btn-secondary" name="action" value="revise">Return to draft</button>
+            {% endif %}
+          {% elif loan.status == 'suspended' %}
+            <button class="btn btn-primary" name="action" value="resume">Resume loan</button>
+          {% else %}
+            <button class="btn btn-secondary" name="action" value="suspend">Suspend deductions</button>
+          {% endif %}
+        </div>
+      </form>
+    </details>
+  {% endif %}
+  <section class="card mb-6">
+    <div class="card-heading">
+      <h2 class="section-title">Current repayment schedule · Version {{ loan.schedule_version }}</h2>
+    </div>
+    {% include 'loans/schedule.html' with rows=schedule %}
+  </section>
+  {% if draft_calculation %}
+    <details class="card mb-6">
+      <summary class="card-heading">
+        Proposed schedule · Total repayment {{ draft_calculation.total_repayment|currency }}
+      </summary>
+      <div class="overflow-x-auto">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Instalment</th>
+              <th>Due</th>
+              <th>Opening P</th>
+              <th>Principal</th>
+              <th>Interest</th>
+              <th>Total</th>
+              <th>Closing P</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in draft_calculation.rows %}
+              <tr>
+                <td>{{ row.number }}</td>
+                <td>{{ row.due_date }}</td>
+                <td>{{ row.opening_principal|currency }}</td>
+                <td>{{ row.principal|currency }}</td>
+                <td>{{ row.interest|currency }}</td>
+                <td>{{ row.total|currency }}</td>
+                <td>{{ row.closing_principal|currency }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  {% endif %}
+  {% if old_schedule %}
+    <details class="card mb-6">
+      <summary class="card-heading">Retained earlier schedules</summary>
+      {% include 'loans/schedule.html' with rows=old_schedule %}
+    </details>
+  {% endif %}
+  {% for amendment in amendments %}
+    <section class="form-section">
+      <h2 class="section-title">Rescheduling #{{ amendment.pk }} · {{ amendment.status }}</h2>
+      <p class="mt-3">
+        {{ amendment.period_months }} months · {{ amendment.interest_rate }}% · Starts {{ amendment.first_repayment_date }} · Requested by {{ amendment.created_by }} · {{ amendment.reason }}
+      </p>
+      {% if amendment.status == 'pending' and perms.members.approve_loanaccount %}
+        <form method="post" action="{% url 'loan_action' loan.pk %}" class="mt-4">
+          {% csrf_token %}
+          <input type="hidden" name="amendment_id" value="{{ amendment.pk }}">
+          <label>
+            Decision remarks / rejection reason<textarea class="field-input" name="reason"></textarea>
+          </label>
+          <div class="form-actions mt-4">
+            <button class="btn btn-primary" name="action" value="approve_amendment">Approve rescheduling</button>
+            <button class="btn btn-secondary" name="action" value="reject_amendment">Reject rescheduling</button>
+          </div>
+        </form>
+      {% endif %}
+    </section>
+  {% endfor %}
+  {% if perms.members.view_loanrepayment %}
+    <section class="card mb-6">
+      <div class="card-heading">
+        <h2 class="section-title">Immutable financial postings</h2>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>ID / date</th>
+              <th>Type</th>
+              <th>Principal</th>
+              <th>Interest</th>
+              <th>Recoveries</th>
+              <th>Financial reference</th>
+              <th>Posted by</th>
+              <th>Remarks</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for posting in postings %}
+              <tr>
+                <td>#{{ posting.pk }} · {{ posting.posted_on }}</td>
+                <td>{{ posting.get_kind_display }}</td>
+                <td>{{ posting.principal|currency }}</td>
+                <td>{{ posting.interest|currency }}</td>
+                <td>{{ posting.charges|currency }}</td>
+                <td>{{ posting.reference }}</td>
+                <td>{{ posting.posted_by }} · {{ posting.posted_at }}</td>
+                <td>{{ posting.remarks }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="8">No loan financial postings. A migrated opening balance is retained in the approval audit.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+  <section class="card">
+    <div class="card-heading">
+      <h2 class="section-title">Approval and financial audit trail</h2>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>When / user</th>
+            <th>Action</th>
+            <th>Previous → updated status</th>
+            <th>Decision date / remarks</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for decision in decisions %}
+            <tr>
+              <td>{{ decision.occurred_at }} · {{ decision.actor }}</td>
+              <td>{{ decision.action }} · Level {{ decision.step }}</td>
+              <td>{{ decision.previous_status }} → {{ decision.updated_status }}</td>
+              <td>{{ decision.approval_date|default:'—' }} · {{ decision.reason }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

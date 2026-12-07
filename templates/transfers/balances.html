@@ -1,3 +1,5 @@
+{% load currency %}
+
 {% if balances %}
   <section class="card mb-5">
     <div class="card-heading">
@@ -87,10 +89,10 @@
             {% for row in balances.member_loans %}
               <tr>
                 <td>{{ row.reference }} · {{ row.product_name }}</td>
-                <td>{{ row.principal }}</td>
-                <td>{{ row.interest }}</td>
-                <td>{{ row.charges }}</td>
-                <td>{{ row.total }}</td>
+                <td>{{ row.principal|currency }}</td>
+                <td>{{ row.interest|currency }}</td>
+                <td>{{ row.charges|currency }}</td>
+                <td>{{ row.total|currency }}</td>
               </tr>
             {% endfor %}
           </tbody>

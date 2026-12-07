@@ -1,6 +1,10 @@
 (function (root) {
+  const currency =
+    typeof module !== 'undefined' && module.exports
+      ? require('./currency.js')
+      : root.Currency;
   const cents = (value) => {
-    const text = String(value).trim();
+    const text = currency.raw(value).trim();
     if (text === '') return 0;
     if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(text)) return null;
     const [whole, fraction = ''] = text.split('.');

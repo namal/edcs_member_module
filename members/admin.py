@@ -707,7 +707,16 @@ from .loan_models import (
     LoanAmendment,
 )
 
-admin.site.register(LoanMaster)
+from .loan_forms import LoanMasterForm
+
+
+@admin.register(LoanMaster)
+class LoanMasterAdmin(admin.ModelAdmin):
+    form = LoanMasterForm
+    list_display = ["code", "name", "interest_rate"]
+    search_fields = ["code", "name"]
+
+
 for loan_model in (
     LoanAccount,
     LoanInstalment,

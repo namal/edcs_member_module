@@ -4,6 +4,7 @@ from uuid import uuid4
 from django import forms
 from django.db.models import Q
 from django.utils import timezone
+from .currency_forms import CurrencyInputMixin
 
 from .forms import StyledModelForm
 from .models import (
@@ -104,7 +105,7 @@ class FixFilterForm(forms.Form):
         return self.cleaned_data["as_of"] or timezone.localdate()
 
 
-class ActionForm(forms.Form):
+class ActionForm(CurrencyInputMixin, forms.Form):
     day = forms.DateField(
         label="Date",
         initial=timezone.localdate,
