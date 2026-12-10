@@ -254,6 +254,29 @@ urlpatterns = [
         "lagers/<int:pk>/activity/", lager_views.lager_activity, name="lager_activity"
     ),
     path(
+        "lagers/<int:pk>/members/activity/",
+        lager_views.member_activity,
+        name="lager_member_activity",
+    ),
+    path(
+        "lagers/<int:pk>/members/activity/export/",
+        lager_views.member_activity,
+        {"export": True},
+        name="lager_member_activity_export",
+    ),
+    path(
+        "branches/<int:pk>/activity/",
+        lager_views.member_activity,
+        {"branch": True},
+        name="branch_activity",
+    ),
+    path(
+        "branches/<int:pk>/activity/export/",
+        lager_views.member_activity,
+        {"branch": True, "export": True},
+        name="branch_activity_export",
+    ),
+    path(
         "lagers/<int:pk>/activity/export/",
         lager_views.lager_activity,
         {"export": True},

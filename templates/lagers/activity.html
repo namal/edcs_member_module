@@ -14,6 +14,10 @@
     </div>
     <div class="flex flex-wrap gap-3">
       <a class="btn btn-secondary" href="{% url 'lager_list' %}">Back to lagers</a>
+      {% if perms.members.view_memberledger %}
+        <a class="btn btn-secondary"
+           href="{% url 'lager_member_activity' lager.pk %}">Member-wise report</a>
+      {% endif %}
       {% if perms.members.change_lager %}
         <a class="btn btn-secondary" href="{% url 'lager_edit' lager.pk %}">Edit lager</a>
       {% endif %}

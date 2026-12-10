@@ -1,8 +1,10 @@
 import csv
+from itertools import islice
 
 from django import forms
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import HttpResponseBadRequest, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
@@ -15,7 +17,8 @@ from .lager_activity import (
     decorate_event,
     lager_summaries,
 )
-from .models import Lager, Member
+from .models import District, Lager, Member, MemberLedger
+from .member_activity import member_activity_rows
 from .permissions import district_records, require_permission
 
 
@@ -58,6 +61,180 @@ class LagerActivityFilterForm(forms.Form):
 class CSVBuffer:
     def write(self, value):
         return value
+
+
+class MemberActivityFilterForm(forms.Form):
+    q = forms.CharField(required=False, label="Member number / name")
+    status = forms.ChoiceField(
+        required=False,
+        choices=[("", "All ledger periods"), *MemberLedger.Status.choices],
+    )
+    lager = forms.ModelChoiceField(queryset=Lager.objects.none(), required=False)
+
+    def __init__(self, *args, lagers, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["lager"].queryset = lagers
+        self.fields["lager"].empty_label = "All available lagers"
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "field-input"
+
+
+def member_activity_csv(rows):
+    writer = csv.writer(CSVBuffer())
+
+    def content():
+        yield "\ufeff"
+        yield writer.writerow(
+            [
+                "Member no",
+                "Member name",
+                "Ledger",
+                "Branch",
+                "Lager",
+                "Status",
+                "Opened",
+                "Closed",
+                "Balance date",
+                "Transferred from",
+                "Transferred to",
+                "Member transactions",
+                "Member debit (LKR)",
+                "Member credit (LKR)",
+                "Child transactions",
+                "Child debit (LKR)",
+                "Child credit (LKR)",
+                "Carried member deposits (LKR)",
+                "Member deposits (LKR)",
+                "Carried child deposits (LKR)",
+                "Child deposits (LKR)",
+                "Deposit loan outstanding (LKR)",
+                "Member loan outstanding (LKR)",
+            ]
+        )
+        for row in rows:
+            ledger = row["ledger"]
+            values = [
+                row["member_no"],
+                row["member_name"],
+                ledger.reference,
+                ledger.district.name,
+                ledger.lager.code if ledger.lager else "",
+                ledger.get_status_display(),
+                ledger.opened_on,
+                ledger.closed_on,
+                row["balance_date"],
+                (
+                    ledger.previous_ledger.location_snapshot.get("district", "")
+                    if ledger.previous_ledger_id
+                    else ""
+                ),
+                (
+                    ledger.next_ledger.location_snapshot.get("district", "")
+                    if hasattr(ledger, "next_ledger")
+                    else ""
+                ),
+            ]
+            for key in ("member_transactions", "child_transactions"):
+                values.extend(
+                    row.get(key, {}).get(field, "")
+                    for field in ("count", "debit", "credit")
+                )
+            values.extend(
+                row.get(key, "")
+                for key in (
+                    "opening_member_deposits",
+                    "member_deposits",
+                    "opening_child_deposits",
+                    "child_deposits",
+                    "deposit_loan_due",
+                    "member_loan_due",
+                )
+            )
+            yield writer.writerow(
+                [
+                    (
+                        "'" + value
+                        if isinstance(value, str)
+                        and value.lstrip().startswith(("=", "+", "-", "@", "\t", "\r"))
+                        else value
+                    )
+                    for value in values
+                ]
+            )
+
+    response = StreamingHttpResponse(content(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="member-wise-activity.csv"'
+    return response
+
+
+@login_required
+@require_GET
+def member_activity(request, pk, branch=False, export=False):
+    require_permission(request.user, MemberLedger, "view")
+    model = District if branch else Lager
+    require_permission(request.user, model, "view")
+    location = get_object_or_404(district_records(request.user, model), pk=pk)
+    ledgers = district_records(request.user, MemberLedger).filter(
+        **{"district" if branch else "lager": location}
+    )
+    lagers = district_records(request.user, Lager).filter(
+        pk__in=ledgers.values("lager_id")
+    )
+    form = MemberActivityFilterForm(request.GET, lagers=lagers)
+    if form.is_valid():
+        data = form.cleaned_data
+        if data["status"]:
+            ledgers = ledgers.filter(status=data["status"])
+        if data["lager"]:
+            ledgers = ledgers.filter(lager=data["lager"])
+        if data["q"]:
+            query = data["q"]
+            ledgers = ledgers.filter(
+                Q(status="active")
+                & (
+                    Q(member__member_no__icontains=query)
+                    | Q(member__full_name__icontains=query)
+                )
+                | Q(status="transferred")
+                & (
+                    Q(closing_balances__member_profile__member_no__icontains=query)
+                    | Q(closing_balances__member_profile__full_name__icontains=query)
+                    | Q(registration_snapshot__member_no__icontains=query)
+                    | Q(registration_snapshot__full_name__icontains=query)
+                )
+            )
+    elif export:
+        return HttpResponseBadRequest("Correct the report filters before exporting.")
+    else:
+        ledgers = ledgers.none()
+    ledgers = ledgers.select_related(
+        "member", "district", "lager", "zonal_office", "previous_ledger", "next_ledger"
+    ).order_by("registration_snapshot__member_no", "opened_on", "pk")
+    if export:
+
+        def export_rows():
+            records = iter(ledgers.iterator(chunk_size=100))
+            while batch := list(islice(records, 100)):
+                yield from member_activity_rows(request.user, batch)
+
+        return member_activity_csv(export_rows())
+    page = Paginator(ledgers, 25).get_page(request.GET.get("page"))
+    page.object_list = list(member_activity_rows(request.user, page.object_list))
+    params = request.GET.copy()
+    params.pop("page", None)
+    return render(
+        request,
+        "lagers/member_activity.html",
+        {
+            "section": "districts" if branch else "lagers",
+            "title": "Branch activity" if branch else "Member-wise lager activity",
+            "location": location,
+            "branch_report": branch,
+            "form": form,
+            "page_obj": page,
+            "query_string": params.urlencode(),
+        },
+    )
 
 
 def activity_csv(lager, events):

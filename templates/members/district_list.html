@@ -139,6 +139,9 @@
               </td>
               <td>
                 <div class="flex justify-end gap-1">
+                  {% if perms.members.view_memberledger %}
+                    <a href="{% url 'branch_activity' district.pk %}" class="text-link">Branch activity</a>
+                  {% endif %}
                   {% if perms.members.add_officelocation %}
                     <a href="{% url 'office_create' %}?district={{ district.pk }}"
                        class="action-icon"
