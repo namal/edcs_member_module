@@ -325,10 +325,8 @@ def guard_member_location(member):
         )
 
 
-def validate_receiving_location(office, lager, school, subdivision):
+def validate_receiving_location(office, school, subdivision):
     errors = {}
-    if lager.zonal_office_id != office.pk or not lager.is_active:
-        errors["lager"] = "Choose an active lager in the receiving zonal office."
     if (
         school.zonal_office_id != office.pk
         or school.district_id != office.district_id
@@ -355,20 +353,14 @@ def transfer_member(
     member_pk,
     expected_ledger_pk,
     office,
-    lager,
     school,
     subdivision,
-    officer,
     effective_date,
     reason,
 ):
     require_permission(actor, m.MemberTransfer, "add")
     member = get_object_or_404(m.Member.objects.select_for_update(), pk=member_pk)
-    list(
-        m.Lager.objects.select_for_update()
-        .filter(pk__in=[member.lager_id, lager.pk])
-        .order_by("pk")
-    )
+    list(m.Lager.objects.select_for_update().filter(pk=member.lager_id).order_by("pk"))
     require_member_access(actor, member)
     from .financial_eligibility import require_active_member
 
@@ -377,7 +369,6 @@ def transfer_member(
         m.OfficeLocation.objects.select_for_update().select_related("district"),
         pk=office.pk,
     )
-    lager = get_object_or_404(m.Lager.objects.select_for_update(), pk=lager.pk)
     school = get_object_or_404(m.School.objects.select_for_update(), pk=school.pk)
     if subdivision:
         subdivision = get_object_or_404(
@@ -422,19 +413,11 @@ def transfer_member(
         )
     if not reason.strip():
         raise ValidationError({"reason": "Enter a reason for the transfer."})
-    if (
-        office.pk == member.office_location_id
-        and school.pk == member.school_id
-        and lager.pk == member.lager_id
-        and getattr(subdivision, "pk", None) == member.subdivision_id
-    ):
-        raise ValidationError("Choose a different receiving location or department.")
     if not office.is_active or not office.district.is_active:
         raise ValidationError(
             {"zonal_office": "Choose an active receiving zonal office and branch."}
         )
-    validate_officer(officer, office)
-    validate_receiving_location(office, lager, school, subdivision)
+    validate_receiving_location(office, school, subdivision)
     snapshot = capture_balances(member, effective_date)
     current.status, current.closed_on, current.closing_balances = (
         "transferred",
@@ -454,8 +437,12 @@ def transfer_member(
         ],
     )
     member.district_id, member.office_location = office.district_id, office
-    member.lager, member.school, member.subdivision = lager, school, subdivision
+    member.lager, member.school, member.subdivision = None, school, subdivision
+    member.status = m.Member.Status.APPROVED
     member._member_transfer = True
+    from .status_models import status_write
+
+    status_token = status_write.set(True)
     try:
         member.save(
             update_fields=[
@@ -464,42 +451,32 @@ def transfer_member(
                 "lager",
                 "school",
                 "subdivision",
+                "status",
                 "updated_at",
             ]
         )
+        member.active_periods.filter(ended_at__isnull=True).update(
+            ended_at=timezone.now()
+        )
     finally:
+        status_write.reset(status_token)
         member._member_transfer = False
-    name, epf = officer_identity(officer)
     receiving = _save_ledger(
         m.MemberLedger(
             member=member,
             district_id=office.district_id,
             zonal_office=office,
-            lager=lager,
             school=school,
             subdivision=subdivision,
             previous_ledger=current,
-            assignment_validated=True,
-            assigned_at=timezone.now(),
-            assigned_by=actor,
+            assignment_validated=False,
+            legacy_assignment_pending=True,
             opened_on=effective_date,
-            maintenance_officer=officer,
-            officer_name=name,
-            officer_epf=epf,
             registration_snapshot=current.registration_snapshot,
             location_snapshot=location_snapshot(member),
             opening_balances=snapshot,
             created_by=actor,
         )
-    )
-    m.LedgerOfficerAssignment.objects.create(
-        ledger=receiving,
-        officer=officer,
-        officer_name=name,
-        officer_epf=epf,
-        reason="Receiving ledger responsibility on transfer",
-        changed_by=actor,
-        changed_by_name=officer_identity(actor)[0],
     )
     actor_name, actor_epf = officer_identity(actor)
     transfer = m.MemberTransfer(

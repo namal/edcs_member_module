@@ -48,11 +48,13 @@
   {% endif %}
   <div class="mb-7 flex flex-wrap items-center justify-between gap-4">
     <div>
-      <p class="eyebrow mb-2">Member profile</p>
+      <p class="eyebrow mb-2">Member dashboard · {{ member.member_no }}</p>
       <h1 class="page-title">
-        A closer look<span class="text-brand-600">.</span>
+        {{ member.full_name }}<span class="text-brand-600">.</span>
       </h1>
-      <p class="muted mt-2">Everything you need to know, thoughtfully organized.</p>
+      <p class="muted mt-2">
+        {{ member.get_status_display }} · {{ member.district.name }} · {{ member.office_location.name }}
+      </p>
     </div>
     <div class="no-print flex flex-wrap gap-2">
       <a class="btn btn-secondary"
@@ -89,8 +91,7 @@
       {% if perms.members.view_paymenttransaction %}
         <a class="btn btn-secondary"
            href="{% url 'member_balance' %}?member={{ member.pk }}">Current balance</a>
-        <a class="btn btn-secondary"
-           href="{% url 'payment_transaction_report' %}?member={{ member.pk }}">Member balances</a>
+        <a class="btn btn-secondary" href="#member-deposits">Deposit balances</a>
         <a class="btn btn-secondary"
            href="{% url 'payment_transaction_list' %}?member={{ member.pk }}">Debit / Credit</a>
       {% elif perms.members.add_paymenttransaction and member.status == 'active' %}
@@ -177,6 +178,9 @@
       </div>
     </div>
   </section>
+  {% if deposit_report %}
+    {% include 'components/member_deposit_report.html' %}
+  {% endif %}
   <div class="grid items-start gap-6 lg:grid-cols-3">
     <div class="space-y-6 lg:col-span-2">
       <section class="card">

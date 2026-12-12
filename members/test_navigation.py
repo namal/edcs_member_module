@@ -127,7 +127,7 @@ class SidebarNavigationTests(TestCase):
         self.grant("add_loanaccount")
         html = self.breadcrumb(self.client.get(reverse("loan_account_create")))
         self.assertIn("Loans", html)
-        self.assertIn('aria-current="page">Record Loan Department Details</span>', html)
+        self.assertIn('aria-current="page">Loan Details</span>', html)
         self.assertNotIn(f'href="{reverse("loan_account_list")}"', html)
         self.assertNotIn(f'href="{reverse("loan_account_create")}"', html)
 

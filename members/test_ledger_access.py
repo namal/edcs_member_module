@@ -659,13 +659,14 @@ class LedgerAccessTests(TestCase):
             member_pk=member.pk,
             expected_ledger_pk=old_page.pk,
             office=self.office,
-            lager=self.own["lager"],
             school=self.school,
             subdivision=None,
-            officer=self.user,
             effective_date=self.today,
             reason="Member returns to original ledger",
         )
+        from .lifecycle import assign_member_ledger
+
+        assign_member_ledger(self.admin, member.pk, self.own["lager"])
         old_page.refresh_from_db()
         self.assertEqual(old_page.lager_id, self.other["lager"].pk)
         self.client.force_login(self.other["user"])

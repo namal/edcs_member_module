@@ -5,7 +5,13 @@
 {% block content %}
   <div class="mb-7 flex flex-wrap justify-between gap-4">
     <div>
-      <p class="eyebrow mb-2">{{ ledger.get_status_display }} ledger</p>
+      <p class="eyebrow mb-2">
+        {% if ledger.legacy_assignment_pending %}
+          Pending Ledger Assignment
+        {% else %}
+          {{ ledger.get_status_display }} ledger
+        {% endif %}
+      </p>
       <h1 class="page-title">{{ ledger.reference }}</h1>
       <p class="muted mt-2">
         {% if ledger.status == 'active' %}
@@ -18,11 +24,11 @@
     </div>
     <div class="flex flex-wrap gap-3">
       <a class="btn btn-secondary" href="{% url 'member_ledger_list' %}">All ledgers</a>
-      {% if ledger.status == 'active' and perms.members.change_memberledger %}
+      {% if ledger.status == 'active' and not ledger.legacy_assignment_pending and perms.members.change_memberledger %}
         <a class="btn btn-secondary"
            href="{% url 'member_ledger_edit' ledger.pk %}">Change officer</a>
       {% endif %}
-      {% if ledger.status == 'active' and perms.members.add_membertransfer %}
+      {% if ledger.status == 'active' and not ledger.legacy_assignment_pending and perms.members.add_membertransfer %}
         <a class="btn btn-primary"
            href="{% url 'member_transfer_create' %}?member={{ ledger.member_id }}">Transfer member</a>
       {% endif %}
@@ -78,8 +84,12 @@
     {% endif %}
     {% if ledger.legacy_assignment_pending %}
       <p class="alert message-error mt-5">
-        This existing ledger needs an officer assignment. Enter the officer's EPF number and zonal office in Users & access, then assign responsibility before transferring the member.
+        This member is awaiting Ledger Assignment. The receiving branch selects a lager in Member Ledgers → Ledger Assignment before financial transactions can resume.
       </p>
+      {% if perms.members.add_memberledger %}
+        <a class="text-link"
+           href="{% url 'member_ledger_create' %}?member={{ ledger.member_id }}">Complete Ledger Assignment</a>
+      {% endif %}
     {% endif %}
     {% if perms.members.view_member %}
       <details class="mt-5">

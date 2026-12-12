@@ -4,12 +4,12 @@
   <h1 class="page-title mb-5">Ledger Assignment</h1>
   <section class="form-section">
     <p class="muted mb-5">
-      Only Board-approved members awaiting ledger assignment in your authorised zonal offices are listed. Assignment completes member activation. Historical ledger pages and financial records are retained.
+      Board-approved members and incoming transferred members awaiting ledger assignment in your authorised zonal offices are listed. Select the receiving lager here to activate the member. Historical ledger pages, transactions and carried balances are retained.
     </p>
     <form method="get" class="flex flex-wrap gap-4">
       <select name="member"
               class="field-input flex-1"
-              aria-label="Member requiring officer assignment"
+              aria-label="Member awaiting ledger assignment"
               data-searchable-select>
         <option value="">Select member</option>
         {% for member in members %}
@@ -23,6 +23,11 @@
   {% if selected_member %}
     <section class="form-section">
       <h2 class="section-title mb-5">{{ selected_member.member_no }} · {{ selected_member.office_location }}</h2>
+      {% if ledger.previous_ledger_id %}
+        <p class="muted mb-5">
+          Incoming transfer from {{ ledger.previous_ledger.location_snapshot.district }} / {{ ledger.previous_ledger.location_snapshot.zonal_office }}. Select this branch's receiving lager below; the transferred balances and history are retained.
+        </p>
+      {% endif %}
       <form method="post">
         {% csrf_token %}
         <input type="hidden" name="member" value="{{ selected_member.pk }}">

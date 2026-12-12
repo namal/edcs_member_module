@@ -121,6 +121,8 @@ def finance_data(actor, month, *, zonal_office=None, member=None):
             rate_frequency=loan.rate_frequency,
             monthly_principal=loan.monthly_principal,
             monthly_interest=loan.monthly_interest,
+            first_installment=loan.first_installment,
+            first_interest=loan.first_interest,
             total_monthly_repayment=loan.monthly_principal + loan.monthly_interest,
             repayment_commencement_date=loan.first_repayment_date,
             outstanding_balance=loan.outstanding_total,

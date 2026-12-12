@@ -1,0 +1,21 @@
+<div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+     data-deposit-totals>
+  <section class="card p-6">
+    <h3 class="detail-label">Starting balances / brought forward</h3>
+    <p class="detail-value">LKR {{ report.total_brought_forward|floatformat:'2g' }}</p>
+  </section>
+  <section class="card p-6">
+    <h3 class="detail-label">Total debit</h3>
+    <p class="detail-value">LKR {{ report.total_debit|floatformat:'2g' }}</p>
+  </section>
+  <section class="card p-6">
+    <h3 class="detail-label">Total credit</h3>
+    <p class="detail-value">LKR {{ report.total_credit|floatformat:'2g' }}</p>
+  </section>
+  <section class="card p-6">
+    <h3 class="detail-label">Final balance</h3>
+    <p class="detail-value text-brand-700">
+      LKR <output data-final-balance>{{ report.final_balance|floatformat:'2g' }}</output>
+    </p>
+  </section>
+</div>

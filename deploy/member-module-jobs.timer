@@ -1,0 +1,10 @@
+[Unit]
+Description=Run EDCS scheduled processing hourly
+
+[Timer]
+OnCalendar=*-*-* *:15:00
+Persistent=true
+Unit=member-module-jobs.service
+
+[Install]
+WantedBy=timers.target

@@ -1,5 +1,6 @@
 from django.urls import path
 from . import (
+    registration_reports,
     salary_report_views,
     loan_views,
     balance_views,
@@ -23,6 +24,12 @@ from . import (
 )
 
 urlpatterns = [
+    path(
+        "reports/member-registrations/",
+        registration_reports.registration_report,
+        name="member_registration_report",
+    ),
+    path("members/<int:pk>/dashboard/", views.member_detail, name="member_dashboard"),
     path(
         "members/department-report/",
         views.department_member_report,

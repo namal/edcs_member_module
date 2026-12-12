@@ -95,6 +95,7 @@ def assign_member_ledger(
         initialize_member_ledger,
         validate_officer,
         _save_ledger,
+        location_snapshot,
     )
     from .ledger_tracking import ledger_actor, officer_identity
     from .status_models import status_write
@@ -176,6 +177,7 @@ def assign_member_ledger(
                 changed_by_name=officer_identity(actor)[0],
             )
             current.lager = master
+            current.location_snapshot = location_snapshot(member)
             current.maintenance_officer, current.officer_name, current.officer_epf = (
                 officer,
                 name,

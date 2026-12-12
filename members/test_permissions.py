@@ -179,10 +179,8 @@ class WorkspacePermissionTests(TestCase):
             member_pk=transfer_member_row.pk,
             expected_ledger_pk=original.pk,
             office=office,
-            lager=lager,
             school=school,
             subdivision=None,
-            officer=officer_for(office),
             effective_date=timezone.localdate(),
             reason="Permissions transfer fixture",
         )

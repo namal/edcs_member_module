@@ -88,7 +88,11 @@
                 <p>{{ row.ledger.zonal_office.name }}</p>
               </td>
               <td>
-                {{ row.ledger.get_status_display }}
+                {% if row.ledger.legacy_assignment_pending %}
+                  Pending Ledger Assignment
+                {% else %}
+                  {{ row.ledger.get_status_display }}
+                {% endif %}
                 <p>{{ row.ledger.opened_on|date:'d M Y' }} → {{ row.ledger.closed_on|date:'d M Y'|default:'Current' }}</p>
                 {% if row.ledger.previous_ledger_id %}
                   <p>

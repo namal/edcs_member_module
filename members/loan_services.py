@@ -446,6 +446,8 @@ def _schedule(loan):
             loan.monthly_interest,
             loan.first_repayment_date,
             loan.rate_frequency,
+            first_installment=loan.first_installment,
+            first_interest=loan.first_interest,
         )
     if loan.is_migrated:
         return migrated_schedule(
@@ -512,6 +514,8 @@ def record_department_loan(
     notes="",
     operation_key=None,
     monthly_payment=None,
+    first_installment=None,
+    first_interest=None,
 ):
     """Record an already approved loan once, immediately available to Finance."""
     permission(actor, "add_loanaccount")
@@ -542,6 +546,8 @@ def record_department_loan(
         monthly_interest,
         first,
         rate_frequency,
+        first_installment=first_installment,
+        first_interest=first_interest,
     )
     key = operation_key or uuid4()
     prior = LoanAccount.objects.filter(operation_key=key).first()
@@ -558,6 +564,8 @@ def record_department_loan(
             or prior.rate_frequency != rate_frequency
             or prior.monthly_principal != calc["monthly_principal"]
             or prior.monthly_interest != calc["monthly_interest"]
+            or prior.first_installment != calc["rows"][0]["principal"]
+            or prior.first_interest != calc["rows"][0]["interest"]
             or prior.first_repayment_date != first
             or prior.notes != notes
         ):
@@ -583,6 +591,8 @@ def record_department_loan(
             first_repayment_date=first,
             monthly_principal=calc["monthly_principal"],
             monthly_interest=calc["monthly_interest"],
+            first_installment=calc["rows"][0]["principal"],
+            first_interest=calc["rows"][0]["interest"],
             monthly_payment=calc["monthly_payment"],
             total_interest=calc["total_interest"],
             opening_principal=money(amount),
@@ -621,6 +631,16 @@ def record_department_loan(
                 rate_frequency=rate_frequency,
                 monthly_principal=str(loan.monthly_principal),
                 monthly_interest=str(loan.monthly_interest),
+                first_installment=(
+                    str(loan.first_installment)
+                    if loan.first_installment is not None
+                    else None
+                ),
+                first_interest=(
+                    str(loan.first_interest)
+                    if loan.first_interest is not None
+                    else None
+                ),
                 monthly_payment=str(loan.monthly_payment),
                 commencement_date=str(first),
             ),

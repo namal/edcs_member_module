@@ -132,6 +132,168 @@ async function main() {
     true,
     'loan selector and no interest-rate input',
   );
+  const input = async (name, value) =>
+    page.evaluate(`(() => {
+    const field = document.querySelector('#loan-form').elements.namedItem(${JSON.stringify(name)});
+    field.value = ${JSON.stringify(value)};
+    field.dispatchEvent(new Event('input', {bubbles:true}));
+  })()`);
+  const frequency = async (value) =>
+    page.evaluate(`(() => {
+    const field = document.querySelector('#id_rate_frequency');
+    field.value = ${JSON.stringify(value)};
+    field.dispatchEvent(new Event('change', {bubbles:true}));
+  })()`);
+  const value = (name) =>
+    page.evaluate(
+      `document.querySelector('#loan-form').elements.namedItem(${JSON.stringify(name)}).value`,
+    );
+  await page.evaluate(`(() => {
+    const form=document.querySelector('#loan-form');
+    form.elements.loan_name.value=Array.from(form.elements.loan_name.options).find(option=>option.text==='Education loan').value;
+    form.elements.loan_name.dispatchEvent(new Event('change',{bubbles:true}));
+  })()`);
+  await input('amount', '100,000.00');
+  await input('period_months', '10');
+  assert.equal(
+    await value('monthly_principal'),
+    '10,000.00',
+    'principal equals amount divided by months',
+  );
+  await input('period_months', '20');
+  assert.equal(
+    await value('monthly_principal'),
+    '5,000.00',
+    'automatic principal follows period changes',
+  );
+  await input('monthly_principal', '4,000.00');
+  await input('amount', '120,000.00');
+  assert.equal(
+    await value('monthly_principal'),
+    '4,000.00',
+    'manual principal survives amount changes',
+  );
+  await input('period_months', '24');
+  assert.equal(
+    await value('monthly_principal'),
+    '4,000.00',
+    'manual principal survives period changes',
+  );
+  await page.evaluate("document.querySelector('#use-calculated-principal').click()");
+  assert.equal(
+    await value('monthly_principal'),
+    '5,000.00',
+    'principal can return to automatic calculation',
+  );
+  await input('period_months', '84');
+  await input('amount', '1,000,000.00');
+  assert.equal(
+    await value('monthly_principal'),
+    '11,904.76',
+    'automatic principal rounds to cents',
+  );
+  await input('monthly_principal', '11,900.00');
+  assert.equal(await value('monthly_interest'), '80,000.00');
+  assert.equal(await value('monthly_payment'), '18,566.67');
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('label[for=id_monthly_interest]').textContent.includes('Yearly interest')",
+    ),
+    true,
+  );
+  await frequency('monthly');
+  assert.equal(await value('monthly_interest'), '6,666.67');
+  assert.equal(await value('monthly_payment'), '18,566.67');
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('label[for=id_monthly_interest]').textContent.includes('Monthly interest')",
+    ),
+    true,
+  );
+  await input('monthly_interest', '2,500.00');
+  await input('amount', '900,000.00');
+  assert.equal(
+    await value('monthly_interest'),
+    '2,500.00',
+    'manual interest survives amount changes',
+  );
+  await page.evaluate("document.querySelector('#loan-form').submit()");
+  await waitFor(
+    () => page.evaluate("!!document.querySelector('#loan-form .field-error')"),
+    'validation errors displayed',
+  );
+  assert.equal(
+    await value('monthly_principal'),
+    '11,900.00',
+    'manual principal survives failed submission',
+  );
+  assert.equal(
+    await value('monthly_interest'),
+    '2,500.00',
+    'manual interest survives failed submission',
+  );
+  await input('amount', '1,000,000.00');
+  assert.equal(
+    await value('monthly_principal'),
+    '11,900.00',
+    'restored principal remains manual',
+  );
+  assert.equal(
+    await value('monthly_interest'),
+    '2,500.00',
+    'restored interest remains manual',
+  );
+  await input('amount', '900,000.00');
+  await frequency('annual');
+  assert.equal(
+    await value('monthly_interest'),
+    '30,000.00',
+    'manual monthly amount converts to yearly',
+  );
+  assert.equal(await value('monthly_payment'), '14,400.00');
+  await page.evaluate("document.querySelector('#use-calculated-interest').click()");
+  assert.equal(await value('monthly_interest'), '72,000.00');
+  await input('amount', '1,000,000.00');
+  await input('first_installment', '10,000.00');
+  await input('first_interest', '1,500.00');
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('#department-interest-preview').textContent.includes('11,500.00') && document.querySelector('#department-interest-preview').textContent.includes('14,200.00')",
+    ),
+    true,
+    'first payment and final principal previews',
+  );
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('label[for=id_first_installment]').textContent.includes('First installment') && document.querySelector('label[for=id_first_interest]').textContent.includes('First interest')",
+    ),
+    true,
+    'two first-month amount fields',
+  );
+  await frequency('monthly');
+  assert.equal(await value('first_installment'), '10,000.00');
+  assert.equal(
+    await value('first_interest'),
+    '1,500.00',
+    'first interest is a monthly amount regardless of frequency',
+  );
+  await frequency('annual');
+  await input('period_months', '1');
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('#department-interest-preview').textContent.includes('First installment must equal the approved amount')",
+    ),
+    true,
+  );
+  await input('first_installment', '');
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('#department-interest-preview').textContent.includes('1,001,500.00')",
+    ),
+    true,
+    'single instalment includes all principal and its specified first interest',
+  );
+  await input('period_months', '84');
   await page.evaluate(`(() => {
     const form=document.querySelector('#loan-form');
     form.elements.member.value='${config.member}';
@@ -139,7 +301,8 @@ async function main() {
     form.elements.account_number.value='ED-BROWSER-001';
     form.elements.rate_frequency.value='annual';
     form.elements.monthly_principal.value='8,333.33';
-    form.elements.monthly_interest.value='1,333.33';
+    form.elements.first_installment.value='8,000.00';
+    form.elements.first_interest.value='50.00';
     form.elements.amount.value='200,000.00';form.elements.period_months.value='24';
     form.elements.first_repayment_date.value='${config.today}';
     form.elements.amount.dispatchEvent(new Event('input',{bubbles:true}));
@@ -218,7 +381,7 @@ async function main() {
   await waitFor(
     () =>
       page.evaluate(
-        "document.body.textContent.includes('11,166.66') && document.body.textContent.includes('ED-BROWSER-001')",
+        "document.body.textContent.includes('9,550.00') && document.body.textContent.includes('ED-BROWSER-001')",
       ),
     'member-specific salary deduction and shared loan details',
   );

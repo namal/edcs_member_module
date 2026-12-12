@@ -530,14 +530,20 @@ def member_detail(request, pk):
         pk=pk,
     )
     from .status_services import visible_status_requests
+    from .deposit_reports import deposit_report
 
     return render(
         request,
         "members/member_detail.html",
         {
             "section": "members",
-            "title": "Member profile",
+            "title": "Member dashboard",
             "member": member,
+            "deposit_report": (
+                deposit_report(request.user, request.GET, member=member)
+                if request.user.has_perm("members.view_paymenttransaction")
+                else None
+            ),
             "membership_requests": visible_status_requests(request.user).filter(
                 member=member
             )[:10],

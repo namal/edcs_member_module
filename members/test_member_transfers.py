@@ -114,21 +114,25 @@ class MemberTransferTests(TestCase):
     def setUp(self):
         self.client.force_login(self.actor)
 
-    def transfer(self, index=1, **overrides):
+    def transfer(self, index=1, assign=True, **overrides):
         current = self.member.ledgers.get(status="active")
         data = dict(
             member_pk=self.member.pk,
             expected_ledger_pk=current.pk,
             office=self.offices[index],
-            lager=self.lagers[index],
             school=self.schools[index],
             subdivision=None,
-            officer=self.officers[index],
             effective_date=self.today,
             reason="Workplace transfer",
         )
         data.update(overrides)
-        return transfer_member(self.actor, **data)
+        result = transfer_member(self.actor, **data)
+        if assign:
+            from .lifecycle import assign_member_ledger
+
+            assign_member_ledger(self.actor, self.member.pk, self.lagers[index])
+            result.to_ledger.refresh_from_db()
+        return result
 
     def payload(self, **overrides):
         data = {
@@ -136,10 +140,8 @@ class MemberTransferTests(TestCase):
             "source_ledger": self.member.ledgers.get(status="active").pk,
             "district": self.offices[1].district_id,
             "zonal_office": self.offices[1].pk,
-            "lager": self.lagers[1].pk,
             "school": self.schools[1].pk,
             "subdivision": "",
-            "maintenance_officer": self.officers[1].pk,
             "effective_date": self.today.isoformat(),
             "reason": "Workplace transfer",
         }
@@ -161,6 +163,185 @@ class MemberTransferTests(TestCase):
         client = Client()
         client.force_login(user)
         return user, client
+
+    def test_transfer_leaves_receiving_member_unassigned_with_frozen_carry_forward(
+        self,
+    ):
+        from .lifecycle import assignment_candidates, validated_ledgers
+
+        # Old clients cannot assign a receiving lager by posting removed fields.
+        response = self.client.post(
+            reverse("member_transfer_create"),
+            {
+                **self.payload(),
+                "lager": self.lagers[1].pk,
+                "maintenance_officer": self.officers[1].pk,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        result = m.MemberTransfer.objects.get()
+        self.member.refresh_from_db()
+        receiving = result.to_ledger
+        self.assertEqual(self.member.status, m.Member.Status.APPROVED)
+        self.assertEqual(self.member.office_location_id, self.offices[1].pk)
+        self.assertIsNone(self.member.lager_id)
+        self.assertIsNone(receiving.lager_id)
+        self.assertIsNone(receiving.maintenance_officer_id)
+        self.assertFalse(receiving.assignment_validated)
+        self.assertTrue(receiving.legacy_assignment_pending)
+        self.assertIsNone(receiving.assigned_at)
+        self.assertFalse(receiving.officer_history.exists())
+        self.assertEqual(
+            receiving.opening_balances, result.from_ledger.closing_balances
+        )
+        self.assertIn(self.member, assignment_candidates(self.officers[1]))
+        self.assertNotIn(self.member, assignment_candidates(self.officers[0]))
+        self.assertFalse(validated_ledgers(self.member).exists())
+        with self.assertRaises(ValidationError):
+            m.PaymentTransaction.objects.create(
+                member=self.member,
+                payment_type=self.payment_type,
+                transaction_date=self.today,
+                credit="25",
+            )
+        with self.assertRaises(ValidationError):
+            self.transfer(index=2, assign=False)
+
+    def test_receiving_branch_assigns_transferred_member_in_member_ledgers(self):
+        from .lifecycle import validated_ledgers
+
+        result = self.transfer(assign=False)
+        snapshot = result.to_ledger.opening_balances
+        receiver = self.officers[1]
+        receiver.user_permissions.add(
+            *Permission.objects.filter(
+                content_type__app_label="members",
+                codename__in=[
+                    "view_memberledger",
+                    "add_memberledger",
+                    "view_district",
+                    "view_paymenttransaction",
+                ],
+            )
+        )
+        self.client.force_login(receiver)
+        queue = self.client.get(reverse("member_ledger_list"))
+        self.assertContains(queue, self.member.member_no)
+        self.assertContains(queue, f"?member={self.member.pk}")
+        branch = self.client.get(
+            reverse("branch_activity", args=[self.offices[1].district_id])
+        )
+        self.assertContains(branch, "Pending Ledger Assignment")
+        pending = self.client.get(
+            reverse("branch_activity", args=[self.offices[1].district_id]),
+            {"status": "pending"},
+        )
+        self.assertEqual(pending.context["page_obj"].paginator.count, 1)
+        exported = self.client.get(
+            reverse("branch_activity_export", args=[self.offices[1].district_id]),
+            {"status": "pending"},
+        )
+        self.assertIn(
+            b"Pending Ledger Assignment", b"".join(exported.streaming_content)
+        )
+        self.assertEqual(
+            branch.context["page_obj"][0]["member_deposits"], Decimal("1200")
+        )
+        response = self.client.post(
+            reverse("member_ledger_create"),
+            {
+                "member": self.member.pk,
+                "lager": self.lagers[1].pk,
+                "reason": "Receiving branch ledger assignment",
+            },
+        )
+        self.assertRedirects(response, reverse("member_ledger_list"))
+        self.member.refresh_from_db()
+        receiving = self.member.ledgers.get(status="active")
+        self.assertEqual(receiving.pk, result.to_ledger_id)
+        self.assertEqual(receiving.opening_balances, snapshot)
+        self.assertEqual(receiving.previous_ledger_id, self.original.pk)
+        self.assertEqual(receiving.location_snapshot["lager"], self.lagers[1].name)
+        self.assertEqual(receiving.lager_id, self.lagers[1].pk)
+        self.assertEqual(receiving.assigned_by, receiver)
+        self.assertEqual(self.member.status, m.Member.Status.ACTIVE)
+        self.assertTrue(validated_ledgers(self.member).exists())
+        entry = m.PaymentTransaction.objects.create(
+            member=self.member,
+            payment_type=self.payment_type,
+            transaction_date=self.today,
+            credit="25",
+        )
+        self.assertEqual(
+            m.LedgerRecord.objects.get(
+                source_model=entry._meta.label_lower,
+                source_id=entry.pk,
+            ).original_ledger_id,
+            receiving.pk,
+        )
+
+    def test_transfer_permission_does_not_require_receiving_ledger_assignment_permission(
+        self,
+    ):
+        sender = self.officers[0]
+        sender.assigned_districts.add(self.offices[1].district)
+        sender.ledger_profile.zonal_offices.add(self.offices[1])
+        sender.user_permissions.add(
+            *Permission.objects.filter(
+                content_type__app_label="members",
+                codename__in=["add_membertransfer", "view_membertransfer"],
+            )
+        )
+        self.client.force_login(sender)
+        response = self.client.post(reverse("member_transfer_create"), self.payload())
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(sender.has_perm("members.add_memberledger"))
+        self.assertTrue(
+            m.MemberTransfer.objects.get().to_ledger.legacy_assignment_pending
+        )
+        self.assertEqual(
+            self.client.get(reverse("member_ledger_create")).status_code, 403
+        )
+
+    def test_receiving_assignment_rejects_source_branch_and_wrong_lager(self):
+        from .lifecycle import assign_member_ledger
+
+        result = self.transfer(assign=False)
+        self.officers[0].user_permissions.add(
+            Permission.objects.get(codename="add_memberledger")
+        )
+        with self.assertRaises(m.Member.DoesNotExist):
+            assign_member_ledger(self.officers[0], self.member.pk, self.lagers[0])
+        with self.assertRaises(ValidationError):
+            assign_member_ledger(self.actor, self.member.pk, self.lagers[0])
+        result.to_ledger.refresh_from_db()
+        self.assertIsNone(result.to_ledger.lager_id)
+        self.assertFalse(result.to_ledger.assignment_validated)
+
+    def test_transfer_closes_active_period_until_receiving_assignment(self):
+        from .lifecycle import assign_member_ledger
+        from .status_models import status_write
+
+        token = status_write.set(True)
+        try:
+            period = m.MemberActivePeriod.objects.create(
+                member=self.member,
+                ledger=self.original,
+                started_at=timezone.now(),
+            )
+        finally:
+            status_write.reset(token)
+        result = self.transfer(assign=False)
+        period.refresh_from_db()
+        self.assertIsNotNone(period.ended_at)
+        self.assertFalse(
+            self.member.active_periods.filter(ended_at__isnull=True).exists()
+        )
+        assign_member_ledger(self.actor, self.member.pk, self.lagers[1])
+        self.assertEqual(
+            self.member.active_periods.get(ended_at__isnull=True).ledger_id,
+            result.to_ledger_id,
+        )
 
     def test_late_quarterly_interest_retains_the_main_payable_link_after_transfer(self):
         from .deposit_interest import save_interest_year, post_interest_quarter
@@ -406,16 +587,16 @@ class MemberTransferTests(TestCase):
             )
         self.assertEqual(result.from_ledger.officer_epf, "EPF-NEW")
 
-    def test_wrong_office_officer_inactive_officer_and_missing_epf_are_rejected_atomically(
+    def test_receiving_officer_validation_belongs_to_ledger_assignment(
         self,
     ):
-        for officer in (self.officers[0], self.officers[2]):
-            with self.assertRaises(ValidationError):
-                self.transfer(officer=officer)
+        from .lifecycle import assign_member_ledger
+
+        self.transfer(assign=False)
         self.officers[1].is_active = False
         self.officers[1].save()
         with self.assertRaises(ValidationError):
-            self.transfer()
+            assign_member_ledger(self.actor, self.member.pk, self.lagers[1])
         self.officers[1].is_active = True
         self.officers[1].save()
         profile = self.officers[1].ledger_profile
@@ -423,17 +604,15 @@ class MemberTransferTests(TestCase):
         # Simulate malformed legacy data; normal profile writes now prevent this.
         m.LedgerOfficerProfile.objects.filter(pk=profile.pk).update(epf_number=None)
         with self.assertRaises(ValidationError):
-            self.transfer()
-        self.assertEqual(m.MemberTransfer.objects.count(), 0)
-        self.assertEqual(self.member.ledgers.count(), 1)
+            assign_member_ledger(self.actor, self.member.pk, self.lagers[1])
+        self.assertEqual(m.MemberTransfer.objects.count(), 1)
+        self.assertEqual(self.member.ledgers.count(), 2)
         self.original.refresh_from_db()
-        self.assertEqual(self.original.status, "active")
+        self.assertEqual(self.original.status, "transferred")
 
-    def test_stale_transfer_source_and_same_location_are_rejected(self):
+    def test_stale_transfer_source_is_rejected(self):
         with self.assertRaises(ValidationError):
             self.transfer(expected_ledger_pk=self.original.pk + 9999)
-        with self.assertRaises(ValidationError):
-            self.transfer(index=0)
         self.transfer()
         with self.assertRaises(ValidationError):
             self.transfer(index=2, expected_ledger_pk=self.original.pk)
@@ -499,9 +678,8 @@ class MemberTransferTests(TestCase):
             reverse("member_transfer_create"), {"member": self.member.pk}
         )
         self.assertEqual(form_page.status_code, 200)
-        # The location script uses this data when selecting a receiving Lager.
-        self.assertContains(form_page, 'id="ledger-officers"')
-        self.assertContains(form_page, '"epf_number": "EPF-1"')
+        self.assertNotContains(form_page, 'id="id_lager"')
+        self.assertNotContains(form_page, 'id="id_maintenance_officer"')
         response = self.client.post(reverse("member_transfer_create"), self.payload())
         result = m.MemberTransfer.objects.get()
         self.assertRedirects(
@@ -605,13 +783,14 @@ class MemberTransferTests(TestCase):
             member_pk=member.pk,
             expected_ledger_pk=original.pk,
             office=self.offices[1],
-            lager=self.lagers[1],
             school=self.schools[1],
             subdivision=None,
-            officer=self.officers[1],
             effective_date=date(2025, 1, 1),
             reason="First workplace transfer",
         )
+        from .lifecycle import assign_member_ledger
+
+        assign_member_ledger(self.actor, member.pk, self.lagers[1])
         m.PaymentTransaction.objects.create(
             member=member,
             payment_type=self.payment_type,
@@ -623,10 +802,8 @@ class MemberTransferTests(TestCase):
             member_pk=member.pk,
             expected_ledger_pk=first.to_ledger_id,
             office=self.offices[2],
-            lager=self.lagers[2],
             school=self.schools[2],
             subdivision=None,
-            officer=self.officers[2],
             effective_date=date(2025, 2, 1),
             reason="Second workplace transfer",
         )

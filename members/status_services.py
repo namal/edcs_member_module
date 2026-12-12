@@ -67,6 +67,14 @@ def guard_status_change(member):
     from .lifecycle import ledger_assignment_write, validated_ledgers
 
     if (
+        getattr(member, "_member_transfer", False)
+        and status_write.get()
+        and previous == m.Member.Status.ACTIVE
+        and member.status == m.Member.Status.APPROVED
+    ):
+        return
+
+    if (
         member.status == m.Member.Status.ACTIVE
         and not getattr(member, "_member_transfer", False)
         and not validated_ledgers(member).exists()

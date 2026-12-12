@@ -1,0 +1,18 @@
+[Unit]
+Description=EDCS scheduled interest and membership processing
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=www-data
+WorkingDirectory=/srv/member-module
+Environment=DJANGO_SETTINGS_MODULE=config.settings_production
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/srv/member-module/.venv/bin/python manage.py process_deposit_interest --post-ended
+ExecStart=/srv/member-module/.venv/bin/python manage.py apply_membership_status
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=tmpfs

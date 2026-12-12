@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  <div class="mb-7 flex flex-wrap justify-between gap-4">
+    <div>
+      <p class="eyebrow mb-2">Member reports</p>
+      <h1 class="page-title">Member registration report</h1>
+      <p class="muted mt-2">
+        {{ member_count }} registration{{ member_count|pluralize }} · All membership status levels are available.
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-3">
+      <a class="btn btn-secondary" href="{% url 'member_list' %}">Member directory</a>
+      {% if form.is_valid %}
+        <a class="btn btn-primary" href="?{{ query_string }}&amp;export=csv">Export registrations CSV</a>
+      {% endif %}
+    </div>
+  </div>
+  <section class="form-section">
+    <h2 class="section-title mb-5">Filter registrations</h2>
+    <form method="get">
+      {{ form.non_field_errors }}
+      <div class="form-grid">
+        {% include 'components/field.html' with field=form.q %}
+        {% include 'components/field.html' with field=form.status %}
+        {% include 'components/field.html' with field=form.district %}
+        {% include 'components/field.html' with field=form.office %}
+        {% include 'components/field.html' with field=form.date_from %}
+        {% include 'components/field.html' with field=form.date_to %}
+      </div>
+      <p class="field-help mt-4">
+        Registration dates refer to when the member record was created. Admission and Board admission dates are shown separately. Leave status blank to include every status level.
+      </p>
+      <div class="mt-5 flex gap-3">
+        <button class="btn btn-primary">Show registrations</button>
+        <a class="btn btn-secondary"
+           href="{% url 'member_registration_report' %}">Reset</a>
+      </div>
+    </form>
+  </section>
+  <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    {% for status in status_counts %}
+      <section class="card p-6" data-registration-status="{{ status.code }}">
+        <h2 class="detail-label">{{ status.label }}</h2>
+        <p class="detail-value">{{ status.count }}</p>
+      </section>
+    {% endfor %}
+  </div>
+  <section class="card">
+    <div class="card-heading">
+      <h2 class="section-title">Registered members</h2>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Member ID</th>
+            <th>Name</th>
+            <th>Registered on</th>
+            <th>Admission date</th>
+            <th>Board admission</th>
+            <th>Status</th>
+            <th>Branch / zonal office</th>
+            <th>Department / lager</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for member in page_obj %}
+            <tr>
+              <td>
+                <a class="text-link" href="{% url 'member_dashboard' member.pk %}">{{ member.member_no }}</a>
+              </td>
+              <td>
+                <a class="text-link" href="{% url 'member_dashboard' member.pk %}">{{ member.full_name }}</a>
+              </td>
+              <td>{{ member.created_at|date:'d M Y H:i' }}</td>
+              <td>{{ member.admit_date|date:'d M Y' }}</td>
+              <td>{{ member.member_admitted_date|date:'d M Y'|default:'Not recorded' }}</td>
+              <td>{{ member.get_status_display }}</td>
+              <td>
+                {{ member.district.name }}
+                <p>{{ member.office_location.name }}</p>
+              </td>
+              <td>
+                {{ member.school.name|default:'Unassigned' }}
+                <p>{{ member.lager.code|default:'Pending assignment' }}</p>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="8">No registrations match these filters.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include 'components/pagination.html' %}
+  </section>
+{% endblock %}

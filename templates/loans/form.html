@@ -23,6 +23,9 @@
         enctype="multipart/form-data"
         class="form-section"
         id="loan-form"
+        data-department="{{ department|yesno:'true,false' }}"
+        data-interest-entered="{% if form.is_bound and form.monthly_interest.value %}true{% else %}false{% endif %}"
+        data-principal-entered="{% if form.is_bound and form.monthly_principal.value %}true{% else %}false{% endif %}"
         data-calculator="{% if calculator %}{% url 'loan_calculate' %}{% endif %}">
     {% csrf_token %}{{ form.non_field_errors }}
     {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
@@ -31,6 +34,18 @@
         {% include 'components/field.html' with field=field %}
       {% endfor %}
     </div>
+    {% if department %}
+      <div class="alert mt-5"
+           id="department-interest-preview"
+           role="status"
+           aria-live="polite">Select a loan and enter the approved amount to calculate interest.</div>
+      <button type="button"
+              class="btn btn-secondary mt-4"
+              id="use-calculated-interest">Use calculated interest</button>
+      <button type="button"
+              class="btn btn-secondary mt-4"
+              id="use-calculated-principal">Use calculated principal</button>
+    {% endif %}
     {% if calculator %}
       <div class="alert mt-5" id="loan-preview" role="status" aria-live="polite">
         Enter the loan terms to preview repayments.
@@ -49,6 +64,6 @@
   </form>
   {% if products %}{{ products|json_script:'loan-products' }}{% endif %}
   {% if calculator or migration or department %}
-    <script src="{% static 'js/loans.js' %}" defer></script>
+    <script src="{% static 'js/loans.js' %}?v=5" defer></script>
   {% endif %}
 {% endblock %}

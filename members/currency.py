@@ -35,6 +35,8 @@ def is_currency_field(name):
             "balance",
             "repayment",
             "repayments",
+            "installment",
+            "instalment",
             "contribution",
             "contributions",
             "charges",

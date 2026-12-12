@@ -5,7 +5,7 @@ from django.db.models import OuterRef, Subquery
 
 from . import models as m
 from .forms import selected_id, school_choices
-from .permissions import district_records, district_only_queryset
+from .permissions import district_records
 from .transfer_services import eligible_officers
 
 
@@ -28,13 +28,6 @@ class TransferForm(forms.Form):
     )
     school = forms.ModelChoiceField(
         queryset=m.School.objects.none(), label="Receiving department / school"
-    )
-    lager = forms.ModelChoiceField(
-        queryset=m.Lager.objects.none(), label="Receiving lager"
-    )
-    maintenance_officer = OfficerChoice(
-        queryset=get_user_model().objects.none(),
-        label="Receiving Ledger Maintenance Officer",
     )
     effective_date = forms.DateField(
         initial=timezone.localdate, widget=forms.DateInput(attrs={"type": "date"})
@@ -80,13 +73,6 @@ class TransferForm(forms.Form):
             if district
             else m.OfficeLocation.objects.none()
         )
-        self.fields["lager"].queryset = (
-            district_only_queryset(user, m.Lager.objects.all()).filter(
-                zonal_office_id=zone, zonal_office__district_id=district, is_active=True
-            )
-            if zone and district
-            else m.Lager.objects.none()
-        )
         self.fields["school"].queryset = (
             school_choices(user=user).filter(zonal_office_id=zone, district_id=district)
             if zone and district
@@ -98,11 +84,6 @@ class TransferForm(forms.Form):
             )
             if zone
             else m.Subdivision.objects.none()
-        )
-        self.fields["maintenance_officer"].queryset = (
-            eligible_officers(zone)
-            if self.fields["zonal_office"].queryset.filter(pk=zone).exists()
-            else get_user_model().objects.none()
         )
         self.fields["effective_date"].widget.attrs[
             "max"
@@ -155,7 +136,7 @@ class LedgerFilterForm(forms.Form):
             ("", "All ledger pages"),
             ("active", "Active"),
             ("transferred", "Transferred / historical"),
-            ("pending", "Officer assignment required"),
+            ("pending", "Ledger assignment required"),
         ],
     )
 

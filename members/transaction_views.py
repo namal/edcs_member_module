@@ -26,7 +26,6 @@ from .models import (
 from .permissions import district_records, has_module_permission, require_permission
 from .transaction_balances import (
     account_statement,
-    balance_report,
     child_account_summary,
     member_balances,
 )
@@ -35,7 +34,7 @@ from .account_transaction_forms import (
     AccountTransactionForm,
 )
 from .child_services import child_statement
-from .transaction_forms import PaymentTransactionForm, TransactionFilterForm
+from .transaction_forms import PaymentTransactionForm
 from .views import paginated
 
 
@@ -116,7 +115,7 @@ def payment_transaction_list(request):
     entries = PaymentTransaction.objects.none()
     context = {
         "section": "payment_transactions",
-        "title": "Debit / Credit",
+        "title": "Journal entry",
         "form": form,
     }
     if form.is_bound and form.is_valid():
@@ -182,53 +181,16 @@ def payment_transaction_list(request):
 @login_required
 def payment_transaction_report(request, report_section="payment_transactions"):
     require_permission(request.user, PaymentTransaction, "view")
-    form = TransactionFilterForm(
-        request.GET, user=request.user, require_selection=False
-    )
-    rows = []
+    from .deposit_reports import deposit_report
+
+    report = deposit_report(request.user, request.GET)
     context = {
+        **report,
+        "deposit_report": report,
         "section": report_section,
-        "title": "Member balances",
-        "form": form,
+        "title": "Deposit report",
+        **paginated(request, report["rows"]),
     }
-    if form.is_valid():
-        data = form.cleaned_data
-        members = district_records(request.user, Member)
-        if data["member"]:
-            members = members.filter(pk=data["member"].pk)
-        start = data["date"] or data["date_from"]
-        end = data["date"] or data["date_to"] or timezone.localdate()
-        rows = balance_report(members, start, end, payment_type=data["payment_type"])
-        date_query = {
-            key: data[key].isoformat()
-            for key in ("date", "date_from", "date_to")
-            if data[key]
-        }
-        for row in rows:
-            row["statement_url"] = (
-                reverse("payment_transaction_list")
-                + "?"
-                + urlencode(
-                    {
-                        "member": row["member_id"],
-                        "payment_type": row["payment_type_id"],
-                        **date_query,
-                    }
-                )
-            )
-        context.update(
-            report_ready=True,
-            balance_date=end,
-            date_from=start,
-            total_brought_forward=sum(
-                (row["brought_forward"] for row in rows), Decimal("0.00")
-            ),
-            total_debit=sum((row["total_debit"] for row in rows), Decimal("0.00")),
-            total_credit=sum((row["total_credit"] for row in rows), Decimal("0.00")),
-            final_balance=sum((row["final_balance"] for row in rows), Decimal("0.00")),
-            member_count=len({row["member_id"] for row in rows}),
-        )
-    context.update(paginated(request, rows))
     return render(request, "transactions/balance_report.html", context)
 
 
@@ -361,12 +323,12 @@ def payment_transaction_form(request, pk=None):
         {
             "section": "payment_transactions",
             "title": (
-                "Edit debit / credit entry"
+                "Edit Journal entry"
                 if entry
                 else (
                     "Correct with opposite entry"
                     if correction
-                    else "Add debit / credit entry"
+                    else "Add Journal entry"
                 )
             ),
             "form": form,

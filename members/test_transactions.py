@@ -278,7 +278,8 @@ class TransactionTests(TestCase):
         self.payment_type.save()
         report = self.report()
         self.assertEqual(report.context["final_balance"], Decimal("-20.25"))
-        self.assertContains(report, "(inactive)")
+        self.assertFalse(report.context["page_obj"][0]["is_active"])
+        self.assertNotContains(report, "Balances by member and subaccount")
         self.assertEqual(
             report.context["page_obj"][0]["payment_type_id"], self.payment_type.pk
         )

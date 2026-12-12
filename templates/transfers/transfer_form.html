@@ -46,14 +46,12 @@
         </div>
       {% endif %}
       <section class="form-section">
-        <h2 class="section-title mb-5">2. Receiving ledger and maintenance officer</h2>
+        <h2 class="section-title mb-5">2. Receiving branch and workplace</h2>
         <div class="form-grid">
           {% include 'components/field.html' with field=form.district %}
           {% include 'components/field.html' with field=form.zonal_office %}
-          {% include 'components/field.html' with field=form.lager %}
           {% include 'components/field.html' with field=form.subdivision %}
           {% include 'components/field.html' with field=form.school wide=True %}
-          {% include 'components/field.html' with field=form.maintenance_officer wide=True %}
           {% include 'components/field.html' with field=form.effective_date %}
           {% include 'components/field.html' with field=form.reason wide=True %}
         </div>
@@ -65,7 +63,7 @@
       <section class="form-section">
         <h2 class="section-title mb-3">3. Complete the transfer</h2>
         <p class="muted">
-          A new ledger will be created and linked to {{ current_ledger.reference }}. The original ledger, officer details, transactions and financial records will remain available as history. Carried balances are recorded once as a ledger snapshot; transactions are not duplicated.
+          The member will move to the receiving branch and await Ledger Assignment. That branch selects the lager in Member Ledgers → Ledger Assignment. The original ledger, officer details and transactions remain available as history, with balances carried forward. Financial transactions resume after assignment.
         </p>
         <p class="field-help mt-4">
           Today is the default. Earlier effective dates must be on or after the ledger's latest activity. Source and receiving branches must both be within your assigned access.
@@ -81,6 +79,5 @@
       </section>
     </form>
     {{ initial_locations|json_script:'initial-locations' }}{{ district_provinces|json_script:'district-provinces' }}{{ district_province_short_names|json_script:'district-province-short-names' }}{{ member_schools|json_script:'member-schools' }}
-    {{ ledger_officers|json_script:'ledger-officers' }}
   {% endif %}
 {% endblock %}

@@ -67,7 +67,11 @@ class MemberActivityFilterForm(forms.Form):
     q = forms.CharField(required=False, label="Member number / name")
     status = forms.ChoiceField(
         required=False,
-        choices=[("", "All ledger periods"), *MemberLedger.Status.choices],
+        choices=[
+            ("", "All ledger periods"),
+            *MemberLedger.Status.choices,
+            ("pending", "Pending Ledger Assignment"),
+        ],
     )
     lager = forms.ModelChoiceField(queryset=Lager.objects.none(), required=False)
 
@@ -119,7 +123,11 @@ def member_activity_csv(rows):
                 ledger.reference,
                 ledger.district.name,
                 ledger.lager.code if ledger.lager else "",
-                ledger.get_status_display(),
+                (
+                    "Pending Ledger Assignment"
+                    if ledger.legacy_assignment_pending
+                    else ledger.get_status_display()
+                ),
                 ledger.opened_on,
                 ledger.closed_on,
                 row["balance_date"],
@@ -183,7 +191,9 @@ def member_activity(request, pk, branch=False, export=False):
     form = MemberActivityFilterForm(request.GET, lagers=lagers)
     if form.is_valid():
         data = form.cleaned_data
-        if data["status"]:
+        if data["status"] == "pending":
+            ledgers = ledgers.filter(status="active", legacy_assignment_pending=True)
+        elif data["status"]:
             ledgers = ledgers.filter(status=data["status"])
         if data["lager"]:
             ledgers = ledgers.filter(lager=data["lager"])

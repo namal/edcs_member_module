@@ -174,9 +174,10 @@ def loan_account_create(request):
     return page(
         request,
         "form.html",
-        title="Record Loan Department Details",
+        title="Loan Details",
         form=form,
         department=True,
+        products=list(form.fields["loan_name"].queryset.values("id", "interest_rate")),
     )
 
 

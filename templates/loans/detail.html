@@ -69,6 +69,20 @@
         </dd>
       </div>
       <div>
+        <dt class="detail-label">First installment</dt>
+        <dd>
+          LKR {{ loan.first_installment|currency }}
+          <p class="field-help">Principal for the first month.</p>
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">First interest</dt>
+        <dd>
+          LKR {{ loan.first_interest|currency }}
+          <p class="field-help">Interest for the first month.</p>
+        </dd>
+      </div>
+      <div>
         <dt class="detail-label">Repayment commencement date</dt>
         <dd>
           {{ loan.first_repayment_date }}
@@ -106,7 +120,7 @@
       {% endif %}
     </dl>
     <p class="field-help p-6">
-      Total monthly loan repayment = monthly principal + monthly interest. The final principal instalment adjusts for rounding. Outstanding balances and remaining months update when repayments are received.
+      The first month uses First installment + First interest. From the second month, repayments use Monthly principal repayment + Monthly interest. The final instalment collects the remaining principal. Outstanding balances and remaining months update when repayments are received.
     </p>
   </section>
   {% if loan.status == 'active' or loan.status == 'overdue' %}

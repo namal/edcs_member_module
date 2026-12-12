@@ -180,6 +180,20 @@ class LoanAccount(LoanRecord):
     first_repayment_date = models.DateField()
     monthly_principal = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     monthly_interest = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    first_installment = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+    )
+    first_interest = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+    )
     monthly_payment = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     total_interest = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     outstanding_principal = models.DecimalField(
@@ -250,6 +264,17 @@ class LoanAccount(LoanRecord):
                     outstanding_charges__gte=0,
                 ),
                 name="loan_account_valid_balances",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(first_installment__isnull=True)
+                    | models.Q(first_installment__gte=0)
+                )
+                & (
+                    models.Q(first_interest__isnull=True)
+                    | models.Q(first_interest__gte=0)
+                ),
+                name="loan_first_payment_valid_amounts",
             ),
             models.CheckConstraint(
                 condition=models.Q(department_record=False)

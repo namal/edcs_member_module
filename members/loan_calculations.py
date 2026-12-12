@@ -117,6 +117,20 @@ def calculate_schedule(
     )
 
 
+def department_interest(principal, rate, frequency):
+    """Show annual interest or one twelfth of it, using the Loan Master rate."""
+    principal = money(principal)
+    try:
+        rate = Decimal(str(rate))
+    except (InvalidOperation, ValueError, TypeError):
+        raise ValidationError("Enter a valid loan interest rate.")
+    if not rate.is_finite() or not ZERO <= rate <= 100:
+        raise ValidationError("Interest rate must be between 0 and 100 percent.")
+    if frequency not in ("monthly", "annual"):
+        raise ValidationError("Choose a valid interest frequency.")
+    return money(principal * rate / 100 / (12 if frequency == "monthly" else 1))
+
+
 def department_schedule(
     principal,
     months,
@@ -125,8 +139,11 @@ def department_schedule(
     monthly_interest,
     first_due,
     frequency="annual",
+    *,
+    first_installment=None,
+    first_interest=None,
 ):
-    """Retain department-supplied amounts; only the last principal reconciles cents."""
+    """Retain supplied monthly amounts and collect remaining principal at the end."""
     # Validate the amount, period, rate and calendar without deriving interest.
     try:
         rate = Decimal(str(rate))
@@ -142,27 +159,57 @@ def department_schedule(
     monthly_principal, monthly_interest = money(monthly_principal), money(
         monthly_interest
     )
-    final_principal = principal - monthly_principal * (months - 1)
+    first_principal = (
+        money(first_installment)
+        if first_installment is not None
+        else principal if months == 1 else monthly_principal
+    )
+    first_interest = (
+        monthly_interest if first_interest is None else money(first_interest)
+    )
+    final_principal = (
+        principal - first_principal - monthly_principal * (months - 2)
+        if months > 1
+        else first_principal
+    )
     if (
         monthly_principal <= 0
-        or monthly_interest < 0
-        or final_principal <= 0
-        or abs(final_principal - monthly_principal) > CENT * months
-        or monthly_principal + monthly_interest > Decimal("999999999999.99")
-        or monthly_interest * months > Decimal("999999999999.99")
+        or first_principal < 0
+        or (months == 1 and first_principal != principal)
+        or (months > 1 and final_principal <= 0)
     ):
         raise ValidationError(
-            "Monthly principal must repay the approved amount over the repayment period "
-            "(allowing a final rounding adjustment). Enter a nonnegative monthly interest amount."
+            "First installment and monthly principal must repay the loan within the "
+            "repayment period and leave principal for the final instalment. "
+            "For a one-month loan, First installment must equal the approved amount."
+        )
+    if (
+        monthly_interest < 0
+        or first_interest < 0
+        or monthly_principal + monthly_interest > Decimal("999999999999.99")
+        or monthly_interest * (months - 1) + first_interest > Decimal("999999999999.99")
+    ):
+        raise ValidationError(
+            "Interest must be nonnegative and repayment amounts must stay within "
+            "the supported financial limit."
         )
     remaining = principal
     for index, row in enumerate(terms["rows"]):
-        part = monthly_principal if index < months - 1 else final_principal
+        part = (
+            first_principal
+            if index == 0
+            else final_principal if index == months - 1 else monthly_principal
+        )
+        interest = first_interest if index == 0 else monthly_interest
+        if part + interest > Decimal("999999999999.99"):
+            raise ValidationError(
+                "An instalment exceeds the supported financial limit."
+            )
         row.update(
             opening_principal=remaining,
             principal=part,
-            interest=monthly_interest,
-            total=part + monthly_interest,
+            interest=interest,
+            total=part + interest,
             closing_principal=remaining - part,
         )
         remaining -= part
@@ -171,8 +218,8 @@ def department_schedule(
         monthly_principal=monthly_principal,
         monthly_interest=monthly_interest,
         monthly_payment=monthly_principal + monthly_interest,
-        total_interest=monthly_interest * months,
-        total_repayment=principal + monthly_interest * months,
+        total_interest=monthly_interest * (months - 1) + first_interest,
+        total_repayment=principal + monthly_interest * (months - 1) + first_interest,
     )
 
 

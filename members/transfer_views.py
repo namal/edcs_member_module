@@ -111,10 +111,8 @@ def member_transfer_create(request):
                 member_pk=data["member"].pk,
                 expected_ledger_pk=data["source_ledger"],
                 office=data["zonal_office"],
-                lager=data["lager"],
                 school=data["school"],
                 subdivision=data["subdivision"],
-                officer=data["maintenance_officer"],
                 effective_date=data["effective_date"],
                 reason=data["reason"],
             )
@@ -123,7 +121,7 @@ def member_transfer_create(request):
         else:
             messages.success(
                 request,
-                f"Transfer {result.reference} completed. Original ledger {result.from_ledger.reference} is retained; new ledger {result.to_ledger.reference} is active.",
+                f"Transfer {result.reference} completed. Original ledger {result.from_ledger.reference} is retained. The receiving branch must complete Ledger Assignment in Member Ledgers.",
             )
             if request.user.has_perm("members.view_membertransfer"):
                 return redirect("member_transfer_detail", pk=result.pk)

@@ -42,6 +42,11 @@
     <p class="field-help mt-5">
       The original ledger and responsibility details are retained. This transfer record cannot be changed or deleted.
     </p>
+    {% if transfer.to_ledger.legacy_assignment_pending %}
+      <p class="alert mt-5">
+        The receiving branch must select a lager in Member Ledgers → Ledger Assignment. Financial transactions remain pending until assignment is complete.
+      </p>
+    {% endif %}
   </section>
   {% include 'transfers/chain.html' %}
   <a class="btn btn-secondary" href="{% url 'member_transfer_list' %}">All transfers</a>

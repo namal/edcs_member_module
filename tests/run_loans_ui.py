@@ -99,7 +99,14 @@ def main():
         loan = m.LoanAccount.objects.get()
         assert loan.amount == 200000 and loan.period_months == 24
         assert loan.status == "active" and loan.outstanding_total == Decimal(
-            "230999.92"
+            "229716.59"
+        )
+        assert loan.first_installment == 8000 and loan.first_interest == 50
+        first = loan.instalments.get(number=1)
+        second = loan.instalments.get(number=2)
+        assert first.principal == 8000 and first.interest == 50
+        assert second.principal == Decimal("8333.33") and second.interest == Decimal(
+            "1333.33"
         )
         assert loan.postings.filter(kind="repayment").count() == 1
         assert m.LoanDeductionLine.objects.count() == 0

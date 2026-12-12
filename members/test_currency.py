@@ -93,7 +93,7 @@ class CurrencyWorkflowTests(TestCase):
                 "period_months": 12,
                 "rate_frequency": "annual",
                 "monthly_principal": "1,000.00",
-                "monthly_interest": "100.00",
+                "monthly_interest": "1,200.00",
                 "first_repayment_date": str(self.today),
                 "operation_key": uuid4(),
             },

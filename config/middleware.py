@@ -55,7 +55,7 @@ class PrivateSessionMiddleware:
             else:
                 if not request.session.get(SCOPE):
                     request.session[SCOPE] = uuid4().hex
-                passive = request.path_info in (
+                passive = request.path in (
                     reverse("session_status"),
                     reverse("logout"),
                 )

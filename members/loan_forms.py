@@ -7,6 +7,7 @@ from django.utils import timezone
 from .currency_forms import CurrencyInputMixin
 from .loan_models import LoanMaster
 from .loan_access import loan_members, loan_zonal_offices
+from .loan_calculations import department_interest, money
 
 
 class Style(CurrencyInputMixin):
@@ -127,13 +128,32 @@ class LoanDepartmentForm(Style, forms.Form):
         max_digits=14,
         decimal_places=2,
         min_value=Decimal("0.01"),
+        required=False,
+        help_text="Calculated as approved loan amount ÷ repayment period (months). You can edit this amount or leave it blank to calculate automatically. Any remaining principal is collected in the final instalment.",
     )
     monthly_interest = forms.DecimalField(
         label="Monthly interest",
         max_digits=14,
         decimal_places=2,
         min_value=0,
-        help_text="Enter the monthly interest amount supplied by the Loan Department.",
+        required=False,
+        help_text="Calculated from the Loan Master rate. You can edit this amount or leave it blank to calculate automatically.",
+    )
+    first_installment = forms.DecimalField(
+        label="First installment",
+        max_digits=14,
+        decimal_places=2,
+        min_value=0,
+        required=False,
+        help_text="Principal amount for the first month only. Leave blank to use the regular principal repayment.",
+    )
+    first_interest = forms.DecimalField(
+        label="First interest",
+        max_digits=14,
+        decimal_places=2,
+        min_value=0,
+        required=False,
+        help_text="Interest amount for the first month only. Leave blank to use the monthly interest. This amount is not divided by 12.",
     )
     monthly_payment = forms.DecimalField(
         label="Total monthly loan repayment (calculated)",
@@ -152,6 +172,15 @@ class LoanDepartmentForm(Style, forms.Form):
     def __init__(self, *args, actor, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["member"].queryset = eligible_loan_members(actor)
+        if self["rate_frequency"].value() == "annual":
+            self.fields["monthly_interest"].label = "Yearly interest"
+            self.fields[
+                "monthly_interest"
+            ].help_text += " The yearly amount is divided by 12 for monthly repayments."
+        else:
+            self.fields[
+                "monthly_interest"
+            ].help_text += " Monthly interest = (approved loan amount × Loan Master rate ÷ 100) ÷ 12."
         self.style()
 
     def clean_account_number(self):
@@ -164,6 +193,34 @@ class LoanDepartmentForm(Style, forms.Form):
 
     def clean(self):
         data = super().clean()
+        if (
+            "monthly_principal" not in self.errors
+            and data.get("monthly_principal") is None
+            and data.get("amount") is not None
+            and data.get("period_months") is not None
+        ):
+            try:
+                data["monthly_principal"] = self.fields["monthly_principal"].clean(
+                    money(data["amount"] / data["period_months"])
+                )
+            except forms.ValidationError as error:
+                self.add_error("monthly_principal", error)
+        frequency = data.get("rate_frequency")
+        if "monthly_interest" not in self.errors and frequency:
+            interest = data.get("monthly_interest")
+            if interest is None and data.get("loan_name") and data.get("amount"):
+                interest = department_interest(
+                    data["amount"], data["loan_name"].interest_rate, frequency
+                )
+                try:
+                    interest = self.fields["monthly_interest"].clean(interest)
+                except forms.ValidationError as error:
+                    self.add_error("monthly_interest", error)
+                    interest = None
+            if interest is not None:
+                data["monthly_interest"] = money(
+                    interest / 12 if frequency == "annual" else interest
+                )
         if (
             data.get("monthly_principal") is not None
             and data.get("monthly_interest") is not None

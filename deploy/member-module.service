@@ -1,0 +1,23 @@
+[Unit]
+Description=EDCS Member System (Gunicorn)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=ubuntu
+Group=www-data
+WorkingDirectory=/srv/member-module
+Environment=DJANGO_SETTINGS_MODULE=config.settings_production
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=XDG_CACHE_HOME=/tmp/member-module-cache
+ExecStart=/srv/member-module/.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8001 --workers 2 --threads 2 --timeout 120 --access-logfile - --error-logfile - --no-control-socket
+Restart=on-failure
+RestartSec=5
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=tmpfs
+
+[Install]
+WantedBy=multi-user.target

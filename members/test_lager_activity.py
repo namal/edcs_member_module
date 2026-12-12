@@ -421,13 +421,14 @@ class LagerActivityTests(TestCase):
             member_pk=self.member.pk,
             expected_ledger_pk=self.member.ledgers.get(status="active").pk,
             office=self.member.office_location,
-            lager=other,
             school=self.member.school,
             subdivision=None,
-            officer=self.user,
             effective_date=timezone.localdate(),
             reason="Move the member and retained financial history to the receiving ledger",
         )
+        from .lifecycle import assign_member_ledger
+
+        assign_member_ledger(self.user, self.member.pk, other)
         self.member.refresh_from_db()
         self.assertFalse(self.report().context["page_obj"])
         moved = self.client.get(self.url(lager=other))

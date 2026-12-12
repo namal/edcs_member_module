@@ -1,0 +1,66 @@
+<section class="form-section" id="member-deposits">
+  <h2 class="section-title mb-5">Member deposit balances</h2>
+  <form method="get" action="#member-deposits">
+    {{ deposit_report.form.non_field_errors }}
+    <div class="form-grid">
+      {% include 'components/field.html' with field=deposit_report.form.payment_type %}
+      {% include 'components/field.html' with field=deposit_report.form.date %}
+      {% include 'components/field.html' with field=deposit_report.form.date_from %}
+      {% include 'components/field.html' with field=deposit_report.form.date_to %}
+    </div>
+    <p class="field-help mt-4">Leave dates blank for balances through today. Use a single date or a date range.</p>
+    <div class="mt-5 flex gap-3">
+      <button class="btn btn-primary">Show balances</button>
+      <a class="btn btn-secondary"
+         href="{% url 'member_dashboard' member.pk %}#member-deposits">Reset</a>
+    </div>
+  </form>
+</section>
+{% if deposit_report.report_ready %}
+  <p class="muted mb-5">Deposit balances as of {{ deposit_report.balance_date|date:'d M Y' }}</p>
+  {% include 'components/deposit_balance_totals.html' with report=deposit_report %}
+  <section class="card mb-6">
+    <div class="card-heading">
+      <h2 class="section-title">Balances by member and subaccount</h2>
+      <span class="badge bg-brand-50 text-brand-700">LKR</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Subaccount</th>
+            <th>Starting balance</th>
+            <th>Debit</th>
+            <th>Credit</th>
+            <th>Final balance</th>
+            <th>Statement</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in deposit_report.rows %}
+            <tr>
+              <td>
+                {{ row.payment_type_name }}
+                {% if not row.is_active %}(inactive){% endif %}
+              </td>
+              <td>
+                {{ row.brought_forward|floatformat:'2g' }}
+                {% if row.effective_date_from %}<p class="field-help">From {{ row.effective_date_from|date:'d M Y' }}</p>{% endif %}
+              </td>
+              <td>{{ row.total_debit|floatformat:'2g' }}</td>
+              <td>{{ row.total_credit|floatformat:'2g' }}</td>
+              <td class="font-semibold text-brand-700">{{ row.final_balance|floatformat:'2g' }}</td>
+              <td>
+                <a class="text-link" href="{{ row.statement_url }}">View statement</a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="6">No saved opening balances or transactions for this member and selection.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endif %}

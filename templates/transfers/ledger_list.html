@@ -13,7 +13,7 @@
   </div>
   <section class="card mb-6">
     <div class="card-heading">
-      <h2 class="section-title">Approved – Pending Ledger Assignment ({{ pending_assignments.paginator.count }})</h2>
+      <h2 class="section-title">Pending Ledger Assignment ({{ pending_assignments.paginator.count }})</h2>
     </div>
     <div class="overflow-x-auto">
       <table class="data-table">
@@ -40,7 +40,7 @@
             </tr>
           {% empty %}
             <tr>
-              <td colspan="4">No approved members await ledger assignment in your authorised zonal offices.</td>
+              <td colspan="4">No approved or transferred members await ledger assignment in your authorised zonal offices.</td>
             </tr>
           {% endfor %}
         </tbody>
@@ -49,12 +49,12 @@
     <div class="px-6 py-4 flex gap-3">
       {% if pending_assignments.has_previous %}
         <a class="text-link"
-           href="?{{ assignment_query }}&amp;assign_page={{ pending_assignments.previous_page_number }}">Previous applicants</a>
+           href="?{{ assignment_query }}&amp;assign_page={{ pending_assignments.previous_page_number }}">Previous members</a>
       {% endif %}
       <span>Page {{ pending_assignments.number }} / {{ pending_assignments.paginator.num_pages }}</span>
       {% if pending_assignments.has_next %}
         <a class="text-link"
-           href="?{{ assignment_query }}&amp;assign_page={{ pending_assignments.next_page_number }}">Next applicants</a>
+           href="?{{ assignment_query }}&amp;assign_page={{ pending_assignments.next_page_number }}">Next members</a>
       {% endif %}
     </div>
   </section>
@@ -114,7 +114,13 @@
               <td>
                 {{ row.opened_on|date:'d M Y' }}
                 {% if row.closed_on %}→ {{ row.closed_on|date:'d M Y' }}{% endif %}
-                <p>{{ row.get_status_display }}</p>
+                <p>
+                  {% if row.legacy_assignment_pending %}
+                    Pending Ledger Assignment
+                  {% else %}
+                    {{ row.get_status_display }}
+                  {% endif %}
+                </p>
                 <p>{{ row.member.get_status_display }}</p>
                 {% if row.assignment_issue %}<p class="field-error">Review required: {{ row.assignment_issue }}</p>{% endif %}
               </td>

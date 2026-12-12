@@ -51,7 +51,13 @@ GROUPS = (
         "reports",
         "Reports",
         "grid",
-        ("member_reports", "deposit_reports", "loan_reports", "salary_deductions"),
+        (
+            "member_reports",
+            "registration_reports",
+            "deposit_reports",
+            "loan_reports",
+            "salary_deductions",
+        ),
     ),
     (
         "organisation",
@@ -159,6 +165,12 @@ def sidebar_groups(user, modules):
         for code, section, label, url in (
             ("view_member", "member_reports", "Member Reports", "reports_members"),
             (
+                "view_member",
+                "registration_reports",
+                "Registration report",
+                "member_registration_report",
+            ),
+            (
                 "view_paymenttransaction",
                 "deposit_reports",
                 "Deposit Reports",
@@ -171,7 +183,11 @@ def sidebar_groups(user, modules):
                     section=section,
                     label=label,
                     url=url,
-                    icon="wallet" if section != "member_reports" else "users",
+                    icon=(
+                        "users"
+                        if section in ("member_reports", "registration_reports")
+                        else "wallet"
+                    ),
                 )
     result = []
     for key, label, icon, sections in GROUPS:
@@ -222,14 +238,14 @@ def page_breadcrumbs(request, section, title, groups):
             else None
         )
         group_url = reverse(landing["url"]) if landing else None
-        if group_url != request.path_info and group["label"] != title:
+        if group_url != request.path and group["label"] != title:
             crumbs.append({"label": group["label"], "url": group_url})
     elif section == "account":
         crumbs.append({"label": "My account", "url": None})
 
     if item:
         parent_url = reverse(item["url"])
-        if parent_url != request.path_info:
+        if parent_url != request.path:
             crumbs.append({"label": item["label"], "url": parent_url})
 
     crumbs.append(

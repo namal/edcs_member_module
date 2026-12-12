@@ -272,10 +272,8 @@ class ZonalAccessTests(TestCase):
                 member_pk=self.own["member"].pk,
                 expected_ledger_pk=self.own["member"].ledgers.get(status="active").pk,
                 office=self.second_office,
-                lager=self.second_lager,
                 school=self.second_school,
                 subdivision=None,
-                officer=self.user,
                 effective_date=self.today,
                 reason="Unassigned destination must be refused",
             )

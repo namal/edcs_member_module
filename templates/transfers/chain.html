@@ -27,7 +27,13 @@
             {{ item.ledger.opened_on|date:'d M Y' }}
             {% if item.ledger.closed_on %}→ {{ item.ledger.closed_on|date:'d M Y' }}{% endif %}
           </p>
-          <span class="badge {% if item.ledger.status == 'active' %}badge-active{% else %}badge-inactive{% endif %}">{{ item.ledger.get_status_display }}</span>
+          <span class="badge {% if item.ledger.status == 'active' and not item.ledger.legacy_assignment_pending %}badge-active{% else %}badge-inactive{% endif %}">
+            {% if item.ledger.legacy_assignment_pending %}
+              Pending Ledger Assignment
+            {% else %}
+              {{ item.ledger.get_status_display }}
+            {% endif %}
+          </span>
         </div>
       </li>
     {% endfor %}

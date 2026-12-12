@@ -47,7 +47,7 @@
     );
   const moneyName = (name) =>
     !excludedName(name) &&
-    /(?:^|[-_])(amount|salary|principal|interest|debit|credit|balance|payment|allocation|total|charges)(?:[-_]|$)/.test(
+    /(?:^|[-_])(amount|salary|principal|interest|debit|credit|balance|payment|installment|instalment|allocation|total|charges)(?:[-_]|$)/.test(
       name,
     );
 
