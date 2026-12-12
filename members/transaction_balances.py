@@ -313,7 +313,7 @@ def member_balances(member, as_of, *, exclude_entry=None):
                     "payment_type": row["name"],
                 }
                 for row in saved["remaining_allocations"]
-                if not row.get("child_deposit_id")
+                if not row.get("child_deposit_id") and not row.get("loan_account_id")
             )
             continue
         remaining = Decimal(saved.get("remaining_amount", "0"))

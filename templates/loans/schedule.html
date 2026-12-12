@@ -36,7 +36,7 @@
           <td>{{ row.received_on|default:'—' }}</td>
           <td>
             {{ row.payment_status }}
-            {% for allocation in row.allocations.all %}
+            {% for allocation in row.current_allocations %}
               <p class="field-help">Posting #{{ allocation.posting_id }} · {{ allocation.posting.reference }}</p>
             {% endfor %}
           </td>

@@ -396,9 +396,112 @@ async function main() {
     () => page.evaluate("!!document.querySelector('input[value=repay]')"),
     'repayment form',
   );
-  await page.evaluate(
-    `(() => {const form=document.querySelector('input[value=repay]').form;form.elements.amount.value='1000';form.elements.day.value='${config.today}';form.elements.reference.value='BROWSER-LOAN-RECEIPT';form.elements.confirmed.checked=true;form.requestSubmit()})()`,
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('[data-repayment-form]').elements.day.value",
+    ),
+    config.today,
+    'received date defaults to today',
   );
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('[data-repayment-form]').elements.day.max",
+    ),
+    config.today,
+    'received date cannot exceed today',
+  );
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('[data-repayment-form]').elements.day.min",
+    ),
+    '',
+    'received date has no earliest-date restriction',
+  );
+  await page.evaluate(`(() => {
+    const form = document.querySelector('[data-repayment-form]');
+    const yesterday = new Date('${config.today}T12:00:00Z');
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    form.elements.day.value = yesterday.toISOString().slice(0, 10);
+    form.elements.amount.value = '25';
+    form.elements.day.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await waitFor(
+    () => page.evaluate("!document.querySelector('[data-preview-breakdown]').hidden"),
+    'a past date before the loan entry date can be previewed',
+  );
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('[data-repayment-form]').elements.day.checkValidity()",
+    ),
+    true,
+    'browser accepts a past date before the loan entry date',
+  );
+  await page.evaluate(`(() => {
+    const form = document.querySelector('[data-repayment-form]');
+    form.elements.day.value = '${config.today}';
+    form.elements.amount.value = '25';
+    form.elements.amount.dispatchEvent(new Event('input', {bubbles: true}));
+    form.elements.reference.value = 'BROWSER-LOAN-RECEIPT';
+  })()`);
+  await waitFor(
+    () =>
+      page.evaluate(
+        "!document.querySelector('[data-preview-breakdown]').hidden && !document.querySelector('[data-repayment-form] button').disabled",
+      ),
+    'server-calculated repayment breakdown',
+  );
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('[data-preview-value=interest_paid]').textContent",
+    ),
+    'LKR 25.00',
+    'interest is paid first',
+  );
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('[data-preview-value=principal_paid]').textContent",
+    ),
+    'LKR 0.00',
+    'insufficient interest payment leaves principal unchanged',
+  );
+  await page.evaluate(`(() => {
+    const form = document.querySelector('[data-repayment-form]');
+    form.elements.confirmed.checked = true;
+    form.elements.day.value = '9999-12-31';
+    form.elements.day.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('[data-repayment-form]').elements.day.validity.rangeOverflow",
+    ),
+    true,
+    'browser rejects future received dates',
+  );
+  assert.equal(
+    await page.evaluate(
+      "document.querySelector('[data-repayment-form]').elements.confirmed.checked",
+    ),
+    false,
+    'changing receipt details clears the previous confirmation',
+  );
+  await page.evaluate(`(() => {
+    const form = document.querySelector('[data-repayment-form]');
+    form.elements.day.value = '${config.today}';
+    form.elements.amount.value = '1000';
+    form.elements.day.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await waitFor(
+    () =>
+      page.evaluate(
+        "!document.querySelector('[data-preview-breakdown]').hidden && !document.querySelector('[data-repayment-form] button').disabled",
+      ),
+    'preview refreshes after correcting the date',
+  );
+  await page.evaluate(`(() => {
+    const form = document.querySelector('[data-repayment-form]');
+    form.elements.confirmed.checked = true;
+    form.requestSubmit();
+  })()`);
   await waitFor(
     () => page.evaluate("document.body.textContent.includes('BROWSER-LOAN-RECEIPT')"),
     'received payment audit',

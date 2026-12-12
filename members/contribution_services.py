@@ -2,9 +2,11 @@
 
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from uuid import uuid5
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from .currency import format_currency
 
@@ -20,12 +22,36 @@ from .models import (
     PaymentReceiptAllocation,
     PaymentTransaction,
     PaymentType,
+    LoanAccount,
 )
 from .permissions import require_member_access, require_permission
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
 MAX_AMOUNT = Decimal("9999999999.99")
+
+
+def member_loan_accounts(actor, member):
+    """Use the loan module's current member/ledger scope for the account selector."""
+    from . import loan_services
+
+    if not actor or not actor.has_perm("members.add_loanrepayment"):
+        return LoanAccount.objects.none()
+    return (
+        loan_services.visible_loans(actor)
+        .filter(member=member, status__in=("active", "overdue"))
+        .filter(
+            Q(outstanding_principal__gt=0)
+            | Q(outstanding_interest__gt=0)
+            | Q(outstanding_charges__gt=0)
+        )
+        .select_related("product")
+        .order_by("account_number", "pk")
+    )
+
+
+def loan_account_label(loan):
+    return f"{loan.loan_name} · {loan.account_number or loan.reference} · Outstanding LKR {format_currency(loan.outstanding_total)}"
 
 
 def received_money(value):
@@ -41,7 +67,9 @@ def received_money(value):
         raise ValidationError(
             "Enter a positive received amount with at most two decimals."
         )
-    return value
+    # Browser currency formatting may add trailing zeroes between review and save.
+    # Fingerprint the canonical monetary value, not its input representation.
+    return value.quantize(CENT)
 
 
 def allocation_input(values):
@@ -79,6 +107,7 @@ def normalize_remaining_allocations(allocations):
         if not isinstance(row, dict) or set(row) not in (
             {"payment_type_id", "amount"},
             {"child_deposit_id", "child_deposit_type_id", "amount"},
+            {"loan_account_id", "amount"},
         ):
             raise ValidationError(
                 "Each remaining allocation needs an account and amount."
@@ -107,6 +136,8 @@ def allocation_preview(
     allocations=None,
     remaining_payment_type=None,
     remaining_allocations=None,
+    *,
+    actor=None,
 ):
     """Use entered amounts exactly; plan amounts are the initial defaults."""
     from .financial_eligibility import require_active_member
@@ -185,6 +216,26 @@ def allocation_preview(
     difference = amount - allocated_total
     credit_rows = [dict(row) for row in rows]
     entered_remaining = normalize_remaining_allocations(remaining_allocations)
+    loan_ids = [
+        row["loan_account_id"] for row in entered_remaining if "loan_account_id" in row
+    ]
+    if len(loan_ids) != len(set(loan_ids)):
+        raise ValidationError(
+            "Select each loan account once; combine amounts for the same loan."
+        )
+    loans = {}
+    if loan_ids:
+        from . import loan_services
+
+        loan_services.permission(actor, "add_loanrepayment")
+        loans = {
+            loan.pk: loan
+            for loan in member_loan_accounts(actor, member).filter(pk__in=loan_ids)
+        }
+        if len(loans) != len(loan_ids):
+            raise ValidationError(
+                "Choose an active loan account belonging to this member and your assigned ledger."
+            )
     if entered_remaining and remaining_payment_type is not None:
         raise ValidationError(
             "Use the account allocation rows or the single remaining account, not both."
@@ -223,13 +274,34 @@ def allocation_preview(
     }
     category_totals = {row["payment_type_id"]: Decimal(row["amount"]) for row in rows}
     for row in entered_remaining:
-        if "child_deposit_id" in row:
+        if "child_deposit_id" in row or "loan_account_id" in row:
             continue
         category_totals[row["payment_type_id"]] = (
             category_totals.get(row["payment_type_id"], ZERO) + row["amount"]
         )
     running_balance = difference
     for position, entered in enumerate(entered_remaining, 1):
+        if "loan_account_id" in entered:
+            loan = loans[entered["loan_account_id"]]
+            details = loan_services.preview_repayment(
+                actor, loan.pk, amount=entered["amount"], received_on=received_on
+            )
+            running_balance -= entered["amount"]
+            row = {
+                "kind": "remaining",
+                "position": position,
+                "loan_account_id": loan.pk,
+                "loan_account_number": loan.account_number or loan.reference,
+                "loan_repayment_details": details,
+                "name": loan_account_label(loan),
+                "configured": "0.00",
+                "amount": str(entered["amount"]),
+                "remaining_balance": str(running_balance),
+                "below": False,
+            }
+            remaining_rows.append(row)
+            credit_rows.append(row)
+            continue
         if "child_deposit_id" in entered:
             account = child_accounts.get(entered["child_deposit_id"])
             if (
@@ -454,16 +526,20 @@ def existing_receipt(actor, values):
     ) == normalize_remaining_allocations(
         [
             (
-                {
-                    "child_deposit_id": row["child_deposit_id"],
-                    "child_deposit_type_id": row["child_deposit_type_id"],
-                    "amount": row["amount"],
-                }
-                if row.get("child_deposit_id")
-                else {
-                    "payment_type_id": row["payment_type_id"],
-                    "amount": row["amount"],
-                }
+                {"loan_account_id": row["loan_account_id"], "amount": row["amount"]}
+                if row.get("loan_account_id")
+                else (
+                    {
+                        "child_deposit_id": row["child_deposit_id"],
+                        "child_deposit_type_id": row["child_deposit_type_id"],
+                        "amount": row["amount"],
+                    }
+                    if row.get("child_deposit_id")
+                    else {
+                        "payment_type_id": row["payment_type_id"],
+                        "amount": row["amount"],
+                    }
+                )
             )
             for row in receipt.plan_snapshot.get("remaining_allocations", [])
         ]
@@ -495,6 +571,10 @@ def post_receipt(actor, values, expected_fingerprint):
     entered_remaining = normalize_remaining_allocations(
         values.get("remaining_allocations")
     )
+    if any("loan_account_id" in row for row in entered_remaining):
+        from . import loan_services
+
+        loan_services.permission(actor, "add_loanrepayment")
     child_ids = [
         row["child_deposit_id"]
         for row in entered_remaining
@@ -536,6 +616,7 @@ def post_receipt(actor, values, expected_fingerprint):
         allocation_input(values),
         remaining_payment_type=values.get("remaining_payment_type"),
         remaining_allocations=values.get("remaining_allocations"),
+        actor=actor,
     )
     if preview["fingerprint"] != expected_fingerprint:
         raise ValidationError(
@@ -566,7 +647,24 @@ def post_receipt(actor, values, expected_fingerprint):
             amount = Decimal(row["amount"])
             entry = None
             child_entry = None
-            if row.get("child_deposit_id"):
+            loan_entry = None
+            if row.get("loan_account_id"):
+                from . import loan_services
+
+                loan_entry = loan_services.post_repayment(
+                    actor,
+                    row["loan_account_id"],
+                    amount=amount,
+                    received_on=receipt.received_on,
+                    operation_key=uuid5(
+                        receipt.operation_key,
+                        f"loan:{row['position']}:{row['loan_account_id']}",
+                    ),
+                    confirmed=True,
+                    reference=receipt.reference or receipt.receipt_number,
+                    remarks=f"{receipt.receipt_number}: Remaining contribution allocation. {receipt.description}".strip(),
+                )
+            elif row.get("child_deposit_id"):
                 deposit = ChildDeposit.objects.select_related(
                     "child", "deposit_type"
                 ).get(pk=row["child_deposit_id"])
@@ -619,6 +717,7 @@ def post_receipt(actor, values, expected_fingerprint):
                 amount=amount,
                 transaction=entry,
                 child_transaction=child_entry,
+                loan_repayment=loan_entry,
                 kind=row.get("kind", "standard"),
                 position=row.get("position", 0),
             )

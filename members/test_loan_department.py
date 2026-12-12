@@ -579,7 +579,7 @@ class LoanDepartmentTests(TestCase):
                 self.admin,
                 loan.pk,
                 amount=1100,
-                received_on=self.today - timedelta(days=1),
+                received_on=self.today + timedelta(days=1),
                 operation_key=uuid4(),
                 confirmed=True,
             )

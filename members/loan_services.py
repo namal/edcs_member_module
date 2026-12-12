@@ -748,6 +748,168 @@ def disburse_loan(actor, pk, day, *, operation_key, reference=""):
     return loan
 
 
+def _repayment_plan(
+    actor,
+    loan,
+    amount,
+    day,
+    settle,
+    operation_key,
+    reference,
+    remarks,
+    *,
+    allow_zero=False,
+):
+    from copy import copy
+    from .loan_repayments import simulate_repayments
+
+    if loan.status not in ("active", "overdue"):
+        raise ValidationError("Only active or overdue loans accept repayments.")
+    # Loan Department entries record an already approved loan. Their approval_date
+    # is the entry date, so it cannot serve as a lower limit for actual receipts.
+    opening_date = loan.migration_date if loan.is_migrated else loan.disbursed_on
+    if not loan.department_record and day < opening_date:
+        raise ValidationError(
+            "Payment cannot predate the loan record, disbursement or migrated opening balance."
+        )
+    # An approved amendment fixes a new opening balance and contractual schedule.
+    # Changing the preceding balance must go through that approval workflow.
+    if loan.postings.filter(kind="reschedule", posted_on__gt=day).exists():
+        raise ValidationError(
+            "A payment before an approved reschedule requires an approved correction "
+            "to that reschedule's opening balance."
+        )
+    if settle and not loan.product_snapshot.get("allow_early_settlement", True):
+        raise ValidationError("Early settlement is disabled for this loan product.")
+    if settle and loan.postings.filter(kind="repayment", posted_on__gt=day).exists():
+        raise ValidationError(
+            "Full early settlement must be dated on or after all existing receipts."
+        )
+    rows = list(
+        loan.instalments.select_for_update()
+        .filter(is_current=True)
+        .order_by("due_date", "number", "pk")
+    )
+    rows = [copy(row) for row in rows]
+    waivers = []
+    if settle and loan.product_snapshot.get(
+        "waive_future_interest_on_settlement", False
+    ):
+        permission(actor, "waive_loaninterest")
+        for row in rows:
+            if row.due_date > day:
+                waiver = row.interest - row.interest_received - row.interest_waived
+                if waiver:
+                    row.interest_waived += waiver
+                    waivers.append((row.pk, waiver))
+    waived = sum((value for _, value in waivers), ZERO)
+    if (
+        amount < ZERO
+        or (amount == ZERO and not allow_zero)
+        or amount > loan.outstanding_total - waived
+    ):
+        raise ValidationError(
+            "Payment must be positive and cannot exceed the outstanding loan balance."
+        )
+    if settle and amount != loan.outstanding_total - waived:
+        raise ValidationError(
+            "Early settlement must cover the full remaining principal, applicable interest and charges."
+        )
+    repayments = list(
+        loan.postings.filter(
+            kind="repayment",
+            allocations__is_current=True,
+            allocations__instalment__is_current=True,
+        )
+        .distinct()
+        .order_by("posted_on", "pk")
+    )
+    # Recoveries retain their original approval date during chronological replay.
+    recoveries = {}
+    recovery_decisions = {
+        decision.snapshot.get("posting"): decision.snapshot.get("due_date")
+        for decision in loan.decisions.filter(action="recovery_approved")
+    }
+    for entry in loan.postings.filter(kind="recovery"):
+        row_id = entry.details.get("instalment_id")
+        if row_id is None:
+            due = recovery_decisions.get(entry.pk)
+            row_id = next((row.pk for row in rows if str(row.due_date) == due), None)
+        if row_id is not None:
+            recoveries.setdefault(row_id, []).append((entry.posted_on, entry.charges))
+    candidate = LoanRepayment(
+        loan=loan,
+        operation_key=operation_key,
+        kind="repayment",
+        posted_on=day,
+        # The simulator reads the cash amount before assigning components.
+        principal=amount,
+        interest=ZERO,
+        charges=ZERO,
+        reference=reference,
+        remarks=remarks,
+        posted_by=actor,
+        details={
+            "received_reconciled": True,
+            "early_settlement": settle,
+            "schedule_version": loan.schedule_version,
+        },
+    )
+    rows, results = simulate_repayments(loan, rows, repayments, candidate, recoveries)
+    return rows, results, candidate, waivers
+
+
+def _receipt_snapshot(result):
+    return {key: str(value) for key, value in result["breakdown"].items()}
+
+
+@transaction.atomic
+def preview_repayment(
+    actor, pk, *, amount, received_on, settle=False, allow_zero=False
+):
+    permission(actor, "add_loanrepayment")
+    loan = _loan(actor, pk)
+    amount = money(amount)
+    day = _day(received_on, "Payment received date")
+    rows, results, candidate, waivers = _repayment_plan(
+        actor, loan, amount, day, settle, uuid4(), "", "", allow_zero=allow_zero
+    )
+    result = next(result for result in results if result["posting"] is candidate)
+    return {
+        **_receipt_snapshot(result),
+        "loan_name": loan.loan_name,
+        "loan_account_number": loan.account_number or loan.reference,
+        "outstanding_balance": str(loan.outstanding_total),
+        "balance_before_posting": {
+            "principal": str(loan.outstanding_principal),
+            "interest": str(loan.outstanding_interest),
+            "charges": str(loan.outstanding_charges),
+            "version": loan.schedule_version,
+            "latest_posting_id": loan.postings.order_by("-pk")
+            .values_list("pk", flat=True)
+            .first(),
+        },
+        "received_on": str(day),
+        "outstanding_principal_after_posting": str(
+            sum((row.principal - row.principal_received for row in rows), ZERO)
+        ),
+        "outstanding_interest_after_posting": str(
+            sum(
+                (
+                    row.interest - row.interest_received - row.interest_waived
+                    for row in rows
+                ),
+                ZERO,
+            )
+        ),
+        "interest_waived": str(sum((value for _, value in waivers), ZERO)),
+        "later_receipts_recalculated": sum(
+            result["posting"].pk is not None and result["posting"].posted_on > day
+            for result in results
+        ),
+    }
+
+
 @transaction.atomic
 def post_repayment(
     actor,
@@ -772,6 +934,7 @@ def post_repayment(
             or previous.kind != "repayment"
             or previous.principal + previous.interest + previous.charges != amount
             or previous.posted_on != day
+            or previous.details.get("early_settlement", False) != settle
         ):
             raise ValidationError(
                 "This receipt key was already used for a different payment."
@@ -781,119 +944,127 @@ def post_repayment(
         raise ValidationError(
             "Confirm that the actual payment was received and reconciled before posting."
         )
-    if loan.status not in ("active", "overdue"):
-        raise ValidationError("Only active or overdue loans accept repayments.")
-    opening_date = (
-        loan.approval_date
-        if loan.department_record
-        else loan.migration_date if loan.is_migrated else loan.disbursed_on
-    )
-    if day < opening_date:
-        raise ValidationError(
-            "Payment cannot predate the loan record, disbursement or migrated opening balance."
-        )
-    latest = loan.postings.filter(kind="repayment").order_by("-posted_on").first()
-    if latest and day < latest.posted_on:
-        raise ValidationError("Record repayments in receipt-date order.")
-    if settle and not loan.product_snapshot.get("allow_early_settlement", True):
-        raise ValidationError("Early settlement is disabled for this loan product.")
-    rows = list(
-        loan.instalments.select_for_update()
-        .filter(is_current=True)
-        .order_by("due_date", "number", "pk")
+    rows, results, posting, waivers = _repayment_plan(
+        actor, loan, amount, day, settle, operation_key, reference, remarks
     )
     with writing(actor):
-        if settle and loan.product_snapshot.get(
-            "waive_future_interest_on_settlement", False
-        ):
-            permission(actor, "waive_loaninterest")
-            waived = ZERO
-            for row in rows:
-                if row.due_date > day:
-                    waiver = row.interest - row.interest_received - row.interest_waived
-                    row.interest_waived += waiver
-                    waived += waiver
-                    row.save()
-            if waived:
-                LoanRepayment.objects.create(
-                    loan=loan,
-                    kind="waiver",
-                    posted_on=day,
-                    interest=waived,
-                    posted_by=actor,
-                    remarks="Configured early-settlement future-interest waiver",
-                    reference=reference,
-                )
-                loan.outstanding_interest -= waived
-        if amount <= 0 or amount > loan.outstanding_total:
-            raise ValidationError(
-                "Payment must be positive and cannot exceed the outstanding loan balance."
+        waived = sum((value for _, value in waivers), ZERO)
+        if waived:
+            LoanRepayment.objects.create(
+                loan=loan,
+                kind="waiver",
+                posted_on=day,
+                interest=waived,
+                posted_by=actor,
+                remarks="Configured early-settlement future-interest waiver",
+                reference=reference,
+                details={"instalments": {str(pk): str(value) for pk, value in waivers}},
             )
-        if settle and amount != loan.outstanding_total:
-            raise ValidationError(
-                "Early settlement must cover the full remaining principal, applicable interest and charges."
-            )
-        due = sum((row.outstanding for row in rows if row.due_date <= day), ZERO)
-        if (
-            not settle
-            and not loan.product_snapshot.get("allow_additional_payments", True)
-            and amount > due
-        ):
-            raise ValidationError(
-                "Additional or advance repayments are disabled for this product."
-            )
-        posting = LoanRepayment(
-            loan=loan,
-            operation_key=operation_key,
-            kind="repayment",
-            posted_on=day,
-            reference=reference,
-            remarks=remarks,
-            posted_by=actor,
-            details={"received_reconciled": True, "early_settlement": settle},
-        )
-        remaining = amount
-        allocations = []
-        for row in rows:
-            if remaining <= 0:
-                break
-            amounts = {}
-            for component in ("interest", "charges", "principal"):
-                outstanding = (
-                    getattr(row, component)
-                    - getattr(row, component + "_received")
-                    - (row.interest_waived if component == "interest" else ZERO)
-                )
-                received = min(remaining, outstanding)
-                amounts[component] = received
-                remaining -= received
-                setattr(
-                    row,
-                    component + "_received",
-                    getattr(row, component + "_received") + received,
-                )
-                setattr(posting, component, getattr(posting, component) + received)
-            if sum(amounts.values(), ZERO):
-                row.received_on = day
-                row.save()
-                allocations.append((row, amounts))
-        if remaining:
-            raise ValidationError(
-                "The repayment schedule does not reconcile with this loan balance."
-            )
+        # Save the new cash receipt once. Existing receipts retain date, amount,
+        # reference and author; only their derived allocation may be revised.
+        new_result = next(result for result in results if result["posting"] is posting)
+        for component, value in new_result["totals"].items():
+            setattr(posting, component, value)
+        posting.details["breakdown"] = _receipt_snapshot(new_result)
         posting.save()
-        for row, parts in allocations:
-            LoanAllocation.objects.create(posting=posting, instalment=row, **parts)
-        loan.outstanding_principal -= posting.principal
-        loan.outstanding_interest -= posting.interest
-        loan.outstanding_charges -= posting.charges
+        for result in results:
+            entry = result["posting"]
+            old_allocations = list(entry.allocations.filter(is_current=True))
+            old_parts = {
+                allocation.instalment_id: {
+                    key: getattr(allocation, key)
+                    for key in ("principal", "interest", "charges")
+                }
+                for allocation in old_allocations
+            }
+            new_parts = dict(result["allocations"])
+            breakdown = _receipt_snapshot(result)
+            if entry is not posting and (
+                old_parts != new_parts
+                or (
+                    entry.details.get("breakdown")
+                    and any(
+                        breakdown.get(key) != value
+                        for key, value in entry.details["breakdown"].items()
+                    )
+                )
+            ):
+                from .ledger_tracking import ledger_context, record_event
+
+                from .audit_tracking import snapshot, write_event
+
+                audit_before = snapshot(entry)
+                before = {
+                    key: str(getattr(entry, key))
+                    for key in ("principal", "interest", "charges")
+                }
+                entry.details = {
+                    **entry.details,
+                    "breakdown": breakdown,
+                    "recalculated_by_posting": posting.pk,
+                }
+                for component, value in result["totals"].items():
+                    setattr(entry, component, value)
+                # Apply the existing ledger access and historical-record rules.
+                _, ledger, record = ledger_context(entry)
+                LoanRepayment.objects.filter(pk=entry.pk).update(
+                    **result["totals"], details=entry.details
+                )
+                if ledger:
+                    record_event(entry, ledger, record, "updated")
+                write_event(
+                    entry, "updated", audit_before, snapshot(entry), actor=actor
+                )
+                _decision(
+                    loan,
+                    actor,
+                    "payment_reallocated",
+                    loan.status,
+                    reason=f"Allocation and balances for receipt #{entry.pk} recalculated after receipt #{posting.pk}.",
+                    day=entry.posted_on,
+                    extra={
+                        "posting": entry.pk,
+                        "trigger_posting": posting.pk,
+                        "previous_allocation": before,
+                        "allocation": {
+                            key: str(value) for key, value in result["totals"].items()
+                        },
+                    },
+                )
+            if old_parts != new_parts:
+                # Never delete the previous financial allocation history.
+                for allocation in old_allocations:
+                    allocation.is_current = False
+                    allocation.save(update_fields=["is_current"])
+                for row_id, parts in result["allocations"]:
+                    LoanAllocation.objects.create(
+                        posting=entry, instalment_id=row_id, **parts
+                    )
+        for row in rows:
+            row.save()
+        loan.outstanding_principal = sum(
+            (row.principal - row.principal_received for row in rows), ZERO
+        )
+        loan.outstanding_interest = sum(
+            (
+                row.interest - row.interest_received - row.interest_waived
+                for row in rows
+            ),
+            ZERO,
+        )
+        loan.outstanding_charges = sum(
+            (row.charges - row.charges_received for row in rows), ZERO
+        )
         before = loan.status
         loan.status = (
             "settled"
-            if loan.outstanding_total == 0
+            if loan.outstanding_total == ZERO
             else (
                 "overdue"
-                if any(row.outstanding and row.due_date < day for row in rows)
+                if any(
+                    row.outstanding and row.due_date < timezone.localdate()
+                    for row in rows
+                )
                 else "active"
             )
         )
@@ -904,7 +1075,11 @@ def post_repayment(
             "payment_posted",
             before,
             day=day,
-            extra={"posting": posting.pk, "amount": str(amount)},
+            extra={
+                "posting": posting.pk,
+                "amount": str(amount),
+                "breakdown": posting.details["breakdown"],
+            },
         )
     return posting
 
@@ -1003,6 +1178,7 @@ def add_recovery(actor, pk, amount, due_date, reason, *, operation_key):
             charges=amount,
             remarks=reason,
             posted_by=actor,
+            details={"instalment_id": row.pk},
         )
         _decision(
             loan,
@@ -1317,7 +1493,12 @@ def deduction_matrix(batch, actor):
 def balances_as_of(loan, day):
     """Rebuild debt from retained opening balances and immutable financial postings."""
     p = i = c = ZERO
-    if loan.department_record and loan.approval_date <= day:
+    if loan.department_record and (
+        loan.approval_date <= day
+        or loan.postings.filter(kind="repayment", posted_on__lte=day).exists()
+    ):
+        # A receipt received before entry proves the approved obligation existed
+        # on that date. Recognize its opening balance before subtracting receipts.
         p, i = loan.opening_principal, loan.opening_interest
     if loan.is_migrated and loan.migration_date <= day and loan.approval_date:
         p, i = loan.opening_principal, loan.opening_interest

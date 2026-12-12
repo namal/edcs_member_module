@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError, PermissionDenied
 from django.db import IntegrityError
-from django.db.models import Q, F, Exists, OuterRef
+from django.db.models import Q, F, Exists, OuterRef, Prefetch
 from django.http import JsonResponse, HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_POST, require_GET
@@ -17,6 +17,7 @@ from .loan_models import (
     LoanRepayment,
     LoanDeductionBatch,
     LoanInstalment,
+    LoanAllocation,
 )
 from .loan_forms import (
     LoanMasterForm,
@@ -235,10 +236,26 @@ def loan_account_detail(request, pk):
         ),
         pk=pk,
     )
-    current = loan.instalments.filter(is_current=True).prefetch_related(
-        "allocations__posting"
+    current = list(
+        loan.instalments.filter(is_current=True).prefetch_related(
+            Prefetch(
+                "allocations",
+                queryset=LoanAllocation.objects.filter(is_current=True).select_related(
+                    "posting"
+                ),
+                to_attr="current_allocations",
+            )
+        )
     )
-    history = loan.instalments.filter(is_current=False)
+    history = loan.instalments.filter(is_current=False).prefetch_related(
+        Prefetch(
+            "allocations",
+            queryset=LoanAllocation.objects.filter(is_current=True).select_related(
+                "posting"
+            ),
+            to_attr="current_allocations",
+        )
+    )
     today = timezone.localdate()
     return page(
         request,
@@ -248,7 +265,7 @@ def loan_account_detail(request, pk):
         schedule=current,
         old_schedule=history,
         postings=(
-            loan.postings.all()
+            loan.postings.select_related("receipt_allocation__receipt")
             if request.user.has_perm("members.view_loanrepayment")
             else []
         ),
@@ -263,6 +280,29 @@ def loan_account_detail(request, pk):
             else None
         ),
     )
+
+
+@login_required
+@require_GET
+def loan_repayment_preview(request, pk):
+    service.permission(request.user, "add_loanrepayment")
+    get_object_or_404(service.visible_loans(request.user), pk=pk)
+    try:
+        if request.GET.get("action", "repay") not in ("repay", "settle"):
+            raise ValidationError("Choose a valid repayment action.")
+        result = service.preview_repayment(
+            request.user,
+            pk,
+            amount=request.GET.get("amount"),
+            received_on=request.GET.get("day"),
+            settle=request.GET.get("action") == "settle",
+        )
+    except ValidationError as error:
+        response = JsonResponse({"error": error_text(error)}, status=400)
+    else:
+        response = JsonResponse(result)
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @login_required

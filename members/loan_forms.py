@@ -412,4 +412,8 @@ class LoanActionForm(Style, forms.Form):
                 or data.get(field) is False
             ):
                 self.add_error(field, "This field is required for this action.")
+        if action in ("repay", "settle"):
+            day = data.get("day")
+            if day and day > timezone.localdate():
+                self.add_error("day", "Payment received date cannot be in the future.")
         return data

@@ -394,10 +394,10 @@ class LoanInstalment(LoanRecord):
     def payment_status(self):
         if self.outstanding == 0:
             return "Paid"
-        if self.due_date < timezone.localdate():
-            return "Overdue"
         if self.received:
             return "Partially Paid"
+        if self.due_date < timezone.localdate():
+            return "Overdue"
         return "Pending"
 
 
@@ -453,6 +453,8 @@ class LoanRepayment(LoanRecord, LedgerTrackedModel):
 
 
 class LoanAllocation(LoanRecord):
+    # Replaced allocations remain available for financial audit.
+    is_current = models.BooleanField(default=True)
     posting = models.ForeignKey(
         LoanRepayment, on_delete=models.PROTECT, related_name="allocations"
     )

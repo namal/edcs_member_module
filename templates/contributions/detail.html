@@ -68,7 +68,12 @@
         <tbody>
           {% for row in rows %}
             <tr>
-              <td>{{ row.name }}</td>
+              <td>
+                {{ row.name }}
+                {% if row.loan_account_id %}
+                  {% include 'contributions/loan_breakdown.html' with details=row.loan_repayment_details remaining=row.remaining_balance %}
+                {% endif %}
+              </td>
               <td>
                 {% if row.kind == 'remaining' %}
                   Remaining balance
@@ -92,7 +97,14 @@
                 {% endif %}
               </td>
               <td>
-                {% if row.child_deposit_id %}
+                {% if row.loan_account_id %}
+                  {% if perms.members.view_loanrepayment or perms.members.view_loanaccount or perms.members.add_loanrepayment %}
+                    <a class="text-link"
+                       href="{% url 'loan_account_detail' row.loan_account_id %}">Loan transaction history</a>
+                  {% else %}
+                    Loan repayment
+                  {% endif %}
+                {% elif row.child_deposit_id %}
                   {% if perms.members.view_childdeposit %}
                     <a class="text-link"
                        href="{% url 'child_deposit_detail' row.child_deposit_id %}">Child deposit statement</a>

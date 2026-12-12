@@ -16,6 +16,8 @@ from .contribution_services import (
     allocation_summary,
     existing_receipt,
     post_receipt,
+    member_loan_accounts,
+    loan_account_label,
 )
 from .models import (
     ChildDeposit,
@@ -26,6 +28,69 @@ from .models import (
 )
 from .permissions import district_records, require_permission
 from .views import paginated
+
+
+@login_required
+@require_GET
+def contribution_loan_accounts(request):
+    from . import loan_services
+
+    require_permission(request.user, PaymentTransaction, "add")
+    loan_services.permission(request.user, "add_loanrepayment")
+    member_id = request.GET.get("member", "")
+    if not member_id.isdigit():
+        return JsonResponse({"error": "Select a valid member."}, status=400)
+    member = get_object_or_404(district_records(request.user, Member), pk=member_id)
+    accounts = member_loan_accounts(request.user, member)
+    response = JsonResponse(
+        {
+            "accounts": [
+                {
+                    "id": loan.pk,
+                    "label": loan_account_label(loan),
+                    "loan_name": loan.loan_name,
+                    "account_number": loan.account_number or loan.reference,
+                    "outstanding_balance": str(loan.outstanding_total),
+                }
+                for loan in accounts
+            ]
+        }
+    )
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_required
+@require_GET
+def contribution_loan_preview(request):
+    from django import forms
+    from . import loan_services
+
+    require_permission(request.user, PaymentTransaction, "add")
+    loan_services.permission(request.user, "add_loanrepayment")
+    member_id = request.GET.get("member", "")
+    loan_id = request.GET.get("loan", "")
+    if not member_id.isdigit() or not loan_id.isdigit():
+        return JsonResponse(
+            {"error": "Select a valid member and loan account."}, status=400
+        )
+    member = get_object_or_404(district_records(request.user, Member), pk=member_id)
+    loan = get_object_or_404(member_loan_accounts(request.user, member), pk=loan_id)
+    try:
+        day = forms.DateField().clean(request.GET.get("received_on"))
+        data = loan_services.preview_repayment(
+            request.user,
+            loan.pk,
+            amount=request.GET.get("amount") or "0.00",
+            received_on=day,
+            allow_zero=True,
+        )
+    except ValidationError as error:
+        response = JsonResponse({"error": " ".join(error.messages)}, status=400)
+    else:
+        response = JsonResponse(data)
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @login_required
@@ -145,6 +210,7 @@ def contribution_create(request):
                         remaining_allocations=form.cleaned_data.get(
                             "remaining_allocations"
                         ),
+                        actor=request.user,
                     )
                     if not preview["is_balanced"]:
                         raise ValidationError(

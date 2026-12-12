@@ -6,8 +6,14 @@ from django import forms
 from django.utils import timezone
 from .currency_forms import CurrencyInputMixin
 
-from .contribution_services import allocation_input, allocation_preview
-from .models import ChildDeposit, ChildDepositType, Member, PaymentType
+from .contribution_services import (
+    allocation_input,
+    allocation_preview,
+    existing_receipt,
+    member_loan_accounts,
+    loan_account_label,
+)
+from .models import ChildDeposit, ChildDepositType, Member, PaymentType, PaymentReceipt
 from .permissions import district_records, has_module_permission
 
 
@@ -57,7 +63,7 @@ class RemainingAllocationForm(CurrencyInputMixin, forms.Form):
         ),
     )
 
-    def __init__(self, *args, member=None, user, **kwargs):
+    def __init__(self, *args, member=None, user, receipt=None, **kwargs):
         super().__init__(*args, **kwargs)
         choices = [
             (str(item.pk), item.name)
@@ -80,10 +86,34 @@ class RemainingAllocationForm(CurrencyInputMixin, forms.Form):
                     )
                     .select_related("child", "deposit_type")
                 )
+        loans = member_loan_accounts(user, member) if member else []
+        if receipt and user.has_perm("members.add_loanrepayment"):
+            from django.db.models import Q
+            from .loan_services import visible_loans
+
+            # A repeated submission must remain replayable after its loan settles.
+            saved_ids = [
+                row["loan_account_id"]
+                for row in receipt.plan_snapshot.get("remaining_allocations", [])
+                if row.get("loan_account_id")
+            ]
+            loans = (
+                visible_loans(user)
+                .filter(member=member)
+                .filter(
+                    Q(pk__in=member_loan_accounts(user, member).values("pk"))
+                    | Q(pk__in=saved_ids)
+                )
+                .select_related("product")
+            )
         self.fields["payment_type"].choices = [
             ("", "Select an account"),
             ("Member accounts", choices),
             ("Child deposit types", child_types),
+            (
+                "Member loans",
+                [(f"loan:{loan.pk}", loan_account_label(loan)) for loan in loans],
+            ),
         ]
 
     def clean(self):
@@ -154,6 +184,10 @@ class ContributionForm(CurrencyInputMixin, forms.Form):
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
+        self.user = user
+        self.fields["received_on"].widget.attrs[
+            "max"
+        ] = timezone.localdate().isoformat()
         # Older single-account submissions remain replayable; new screens use a formset.
         has_remaining_data = self.is_bound and any(
             key.startswith("remaining-") for key in self.data
@@ -179,10 +213,20 @@ class ContributionForm(CurrencyInputMixin, forms.Form):
             if str(member_id).isdigit()
             else None
         )
+        self.prior_receipt = None
+        if self.is_bound and self.data.get("intent") == "post" and member:
+            try:
+                key = forms.UUIDField().clean(self.data.get("operation_key"))
+            except forms.ValidationError:
+                pass
+            else:
+                self.prior_receipt = PaymentReceipt.objects.filter(
+                    operation_key=key, member=member, created_by=user
+                ).first()
         self.remaining_formset = RemainingAllocationFormSet(
             self.data if has_remaining_data else None,
             prefix="remaining",
-            form_kwargs={"member": member, "user": user},
+            form_kwargs={"member": member, "user": user, "receipt": self.prior_receipt},
         )
         if member is not None:
             from .models import PaymentPlanAmount
@@ -292,17 +336,28 @@ class ContributionForm(CurrencyInputMixin, forms.Form):
                 values["remaining_allocations"] = [
                     (
                         {
-                            "child_deposit_id": row["child_deposit"].pk,
-                            "child_deposit_type_id": row[
-                                "child_deposit"
-                            ].deposit_type_id,
+                            "loan_account_id": int(
+                                row["payment_type"].split(":", 1)[1]
+                            ),
                             "amount": row["amount"],
                         }
-                        if row["payment_type"].startswith("child-type:")
-                        else {
-                            "payment_type_id": int(row["payment_type"]),
-                            "amount": row["amount"],
-                        }
+                        if row["payment_type"].startswith("loan:")
+                        else (
+                            (
+                                {
+                                    "child_deposit_id": row["child_deposit"].pk,
+                                    "child_deposit_type_id": row[
+                                        "child_deposit"
+                                    ].deposit_type_id,
+                                    "amount": row["amount"],
+                                }
+                            )
+                            if row["payment_type"].startswith("child-type:")
+                            else {
+                                "payment_type_id": int(row["payment_type"]),
+                                "amount": row["amount"],
+                            }
+                        )
                     )
                     for row in self.remaining_formset.cleaned_data
                     if row and not row.get("DELETE")
@@ -352,6 +407,8 @@ class ContributionForm(CurrencyInputMixin, forms.Form):
             )
             and not self.errors
         ):
+            if self.prior_receipt and existing_receipt(self.user, values):
+                return values
             self.preview = allocation_preview(
                 values["member"],
                 values["received_on"],
@@ -360,7 +417,20 @@ class ContributionForm(CurrencyInputMixin, forms.Form):
                 allocation_input(values),
                 remaining_payment_type=values.get("remaining_payment_type"),
                 remaining_allocations=values.get("remaining_allocations"),
+                actor=self.user,
             )
+            active_forms = (
+                [
+                    row
+                    for row in self.remaining_formset
+                    if row.cleaned_data and not row.cleaned_data.get("DELETE")
+                ]
+                if self.remaining_formset.is_bound
+                else []
+            )
+            for allocation, row in zip(active_forms, self.preview["remaining_rows"]):
+                allocation.loan_preview = row.get("loan_repayment_details")
+                allocation.loan_remaining_balance = row["remaining_balance"]
             if not self.preview["is_balanced"] and self.context_matches:
                 self.add_error(
                     None,

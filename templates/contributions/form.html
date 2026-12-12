@@ -1,6 +1,9 @@
 {% extends 'base.html' %}
 
+{% load static %}
+
 {% block content %}
+  <script src="{% static 'js/contribution-loans.js' %}" defer></script>
   <div class="mb-7 flex flex-wrap items-start justify-between gap-4">
     <div>
       <p class="eyebrow mb-2">Debit / Credit / Member contribution</p>
@@ -17,6 +20,7 @@
   </div>
   <form method="post"
         data-contribution-form
+        {% if perms.members.add_loanrepayment %}data-loan-accounts-url="{% url 'contribution_loan_accounts' %}" data-loan-preview-url="{% url 'contribution_loan_preview' %}"{% endif %}
         {% if perms.members.add_childdeposit %}data-child-accounts-url="{% url 'contribution_child_accounts' %}"{% endif %}>
     {% csrf_token %}{{ form.operation_key }}{{ form.review_hash }}{{ form.allocation_context }}
     {% if form.remaining_payment_type.value %}{{ form.remaining_payment_type.as_hidden }}{% endif %}
@@ -123,7 +127,7 @@
     <section class="form-section" data-remaining-allocations>
       <h2 class="section-title">Allocate remaining balance</h2>
       <p class="field-help mt-2">
-        Select member accounts or child deposit types and enter the amounts to credit. For a child deposit type, select the child's registered deposit account. Child allocations appear in Child Deposits.
+        Select member accounts, child deposit types or an active member loan and enter the allocation amount. For a child deposit type, select the child's registered deposit account. Select each loan once. Loan allocations repay interest first, then principal, using the contribution's received date.
       </p>
       {{ form.remaining_formset.management_form }}
       {% if form.remaining_formset.non_form_errors %}

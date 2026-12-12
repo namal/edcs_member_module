@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
 
-{% load currency %}
+{% load currency static %}
 
 {% block content %}
   {% include 'loans/nav.html' %}
+  <script src="{% static 'js/loan-repayments.js' %}?v=2" defer></script>
   <div class="mb-6">
     <p class="eyebrow">{{ loan.product.name }}</p>
     <h1 class="page-title">{{ loan.reference }}</h1>
@@ -202,7 +203,9 @@
     {% if perms.members.add_loanrepayment %}
       <form method="post"
             action="{% url 'loan_action' loan.pk %}"
-            class="form-section">
+            class="form-section"
+            data-repayment-form
+            data-preview-url="{% url 'loan_repayment_preview' loan.pk %}">
         {% csrf_token %}
         <input type="hidden" name="operation_key" value="{{ operation_key }}">
         <h2 class="section-title">Record actual received repayment</h2>
@@ -225,6 +228,7 @@
                    name="day"
                    type="date"
                    max="{{ today|date:'Y-m-d' }}"
+                   value="{{ today|date:'Y-m-d' }}"
                    required>
           </label>
           <label>
@@ -235,13 +239,20 @@
             Remarks<textarea class="field-input" name="reason"></textarea>
           </label>
         </div>
+        <label class="mt-4">
+          Repayment type
+          <select class="field-input" name="action">
+            <option value="repay">Received repayment</option>
+            <option value="settle">Full early settlement</option>
+          </select>
+        </label>
+        {% include 'loans/repayment_breakdown.html' %}
         <label class="flex gap-3 mt-5">
           <input class="field-check" type="checkbox" name="confirmed" required>
           Payment was actually received and reconciled.
         </label>
         <div class="form-actions mt-4">
-          <button class="btn btn-primary" name="action" value="repay">Post repayment</button>
-          <button class="btn btn-secondary" name="action" value="settle">Post full early settlement</button>
+          <button class="btn btn-primary">Post repayment</button>
         </div>
       </form>
     {% endif %}
@@ -416,7 +427,7 @@
   {% if perms.members.view_loanrepayment %}
     <section class="card mb-6">
       <div class="card-heading">
-        <h2 class="section-title">Immutable financial postings</h2>
+        <h2 class="section-title">Financial postings</h2>
       </div>
       <div class="overflow-x-auto">
         <table class="data-table">
@@ -427,6 +438,7 @@
               <th>Principal</th>
               <th>Interest</th>
               <th>Recoveries</th>
+              <th>Actual closing principal</th>
               <th>Financial reference</th>
               <th>Posted by</th>
               <th>Remarks</th>
@@ -440,13 +452,28 @@
                 <td>{{ posting.principal|currency }}</td>
                 <td>{{ posting.interest|currency }}</td>
                 <td>{{ posting.charges|currency }}</td>
-                <td>{{ posting.reference }}</td>
+                <td>
+                  {% if posting.details.breakdown %}
+                    {{ posting.details.breakdown.closing_principal|currency }}
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
+                <td>
+                  {{ posting.reference }}
+                  {% if posting.receipt_allocation and perms.members.view_paymenttransaction %}
+                    <p>
+                      <a class="text-link"
+                         href="{% url 'contribution_detail' posting.receipt_allocation.receipt_id %}">{{ posting.receipt_allocation.receipt.receipt_number }}</a>
+                    </p>
+                  {% endif %}
+                </td>
                 <td>{{ posting.posted_by }} · {{ posting.posted_at }}</td>
                 <td>{{ posting.remarks }}</td>
               </tr>
             {% empty %}
               <tr>
-                <td colspan="8">No loan financial postings. A migrated opening balance is retained in the approval audit.</td>
+                <td colspan="9">No loan financial postings. A migrated opening balance is retained in the approval audit.</td>
               </tr>
             {% endfor %}
           </tbody>

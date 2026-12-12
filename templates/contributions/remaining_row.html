@@ -2,6 +2,12 @@
   <td>
     {% include 'components/field.html' with field=allocation.payment_type %}
     <div data-child-deposit-field>{% include 'components/field.html' with field=allocation.child_deposit %}</div>
+    <div data-contribution-loan-preview
+         {% if not allocation.loan_preview %}hidden{% endif %}
+         aria-live="polite">
+      <p class="field-help mt-3" data-loan-status>Review the loan repayment allocation before saving.</p>
+      {% include 'contributions/loan_breakdown.html' with details=allocation.loan_preview remaining=allocation.loan_remaining_balance %}
+    </div>
   </td>
   <td>{% include 'components/field.html' with field=allocation.amount %}</td>
   <td>

@@ -105,6 +105,16 @@ urlpatterns = [
         contribution_views.contribution_child_accounts,
         name="contribution_child_accounts",
     ),
+    path(
+        "api/contributions/loan-accounts/",
+        contribution_views.contribution_loan_accounts,
+        name="contribution_loan_accounts",
+    ),
+    path(
+        "api/contributions/loan-preview/",
+        contribution_views.contribution_loan_preview,
+        name="contribution_loan_preview",
+    ),
     path("member-balance/", balance_views.member_balance, name="member_balance"),
     path(
         "year-end-closing/",
@@ -627,6 +637,11 @@ urlpatterns += [
     path("loans/new/", loan_views.loan_account_create, name="loan_account_create"),
     path("loans/finance/", loan_views.loan_finance, name="loan_finance"),
     path("loans/<int:pk>/", loan_views.loan_account_detail, name="loan_account_detail"),
+    path(
+        "loans/<int:pk>/repayment-preview/",
+        loan_views.loan_repayment_preview,
+        name="loan_repayment_preview",
+    ),
     path("loans/<int:pk>/action/", loan_views.loan_action, name="loan_action"),
     path("loan-receipts/", loan_views.loan_repayment_list, name="loan_repayment_list"),
     path(

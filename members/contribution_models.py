@@ -77,6 +77,13 @@ class PaymentReceiptAllocation(PermanentHistory):
         null=True,
         blank=True,
     )
+    loan_repayment = models.OneToOneField(
+        "members.LoanRepayment",
+        on_delete=models.PROTECT,
+        related_name="receipt_allocation",
+        null=True,
+        blank=True,
+    )
 
     class Meta:
         default_permissions = ()
@@ -98,7 +105,11 @@ class PaymentReceiptAllocation(PermanentHistory):
             ),
             models.CheckConstraint(
                 condition=(
-                    models.Q(payment_type__isnull=False, child_transaction__isnull=True)
+                    models.Q(
+                        payment_type__isnull=False,
+                        child_transaction__isnull=True,
+                        loan_repayment__isnull=True,
+                    )
                     & (
                         models.Q(amount=0, transaction__isnull=True)
                         | models.Q(amount__gt=0, transaction__isnull=False)
@@ -108,6 +119,16 @@ class PaymentReceiptAllocation(PermanentHistory):
                     payment_type__isnull=True,
                     transaction__isnull=True,
                     child_transaction__isnull=False,
+                    loan_repayment__isnull=True,
+                    amount__gt=0,
+                    configured_amount=0,
+                    kind="remaining",
+                )
+                | models.Q(
+                    payment_type__isnull=True,
+                    transaction__isnull=True,
+                    child_transaction__isnull=True,
+                    loan_repayment__isnull=False,
                     amount__gt=0,
                     configured_amount=0,
                     kind="remaining",
@@ -123,6 +144,17 @@ class PaymentReceiptAllocation(PermanentHistory):
 
     def clean(self):
         super().clean()
+        if self.loan_repayment_id and self.receipt_id:
+            posting = self.loan_repayment
+            if (
+                posting.loan.member_id != self.receipt.member_id
+                or posting.kind != "repayment"
+                or posting.principal + posting.interest + posting.charges != self.amount
+                or posting.posted_on != self.receipt.received_on
+            ):
+                raise ValidationError(
+                    "The loan repayment must match this member's receipt, date and allocated amount."
+                )
         if self.child_transaction_id and self.receipt_id:
             entry = self.child_transaction
             if (

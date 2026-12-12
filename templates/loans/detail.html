@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
 
-{% load currency %}
+{% load currency static %}
 
 {% block content %}
   {% include 'loans/nav.html' %}
+  <script src="{% static 'js/loan-repayments.js' %}?v=2" defer></script>
   <div class="mb-6">
     <p class="eyebrow">{{ loan.loan_name }}</p>
     <h1 class="page-title">Loan account {{ loan.account_number }}</h1>
@@ -127,7 +128,9 @@
     {% if perms.members.add_loanrepayment %}
       <form method="post"
             action="{% url 'loan_action' loan.pk %}"
-            class="form-section">
+            class="form-section"
+            data-repayment-form
+            data-preview-url="{% url 'loan_repayment_preview' loan.pk %}">
         {% csrf_token %}
         <input type="hidden" name="operation_key" value="{{ operation_key }}">
         <input type="hidden" name="action" value="repay">
@@ -138,8 +141,8 @@
             <input class="field-input"
                    type="date"
                    name="day"
-                   min="{{ loan.approval_date|date:'Y-m-d' }}"
                    max="{{ today|date:'Y-m-d' }}"
+                   value="{{ today|date:'Y-m-d' }}"
                    required>
           </label>
           <label>
@@ -160,6 +163,7 @@
             Remarks<textarea class="field-input" name="reason"></textarea>
           </label>
         </div>
+        {% include 'loans/repayment_breakdown.html' %}
         <label class="mt-4">
           <input type="checkbox" name="confirmed" required>
           Payment received and reconciled
@@ -187,6 +191,7 @@
               <th>Principal</th>
               <th>Interest</th>
               <th>Charges</th>
+              <th>Actual closing principal</th>
               <th>Reference</th>
               <th>Recorded by</th>
             </tr>
@@ -198,12 +203,27 @@
                 <td>{{ posting.principal|currency }}</td>
                 <td>{{ posting.interest|currency }}</td>
                 <td>{{ posting.charges|currency }}</td>
-                <td>{{ posting.reference }}</td>
+                <td>
+                  {% if posting.details.breakdown %}
+                    {{ posting.details.breakdown.closing_principal|currency }}
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
+                <td>
+                  {{ posting.reference }}
+                  {% if posting.receipt_allocation and perms.members.view_paymenttransaction %}
+                    <p>
+                      <a class="text-link"
+                         href="{% url 'contribution_detail' posting.receipt_allocation.receipt_id %}">{{ posting.receipt_allocation.receipt.receipt_number }}</a>
+                    </p>
+                  {% endif %}
+                </td>
                 <td>{{ posting.posted_by }}</td>
               </tr>
             {% empty %}
               <tr>
-                <td colspan="6">No repayments received.</td>
+                <td colspan="7">No repayments received.</td>
               </tr>
             {% endfor %}
           </tbody>

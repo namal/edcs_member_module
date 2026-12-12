@@ -1,0 +1,102 @@
+{% load currency %}
+
+<dl class="form-grid mt-3"
+    data-contribution-loan-details
+    {% if not details %}hidden{% endif %}>
+  <div>
+    <dt>Loan Name</dt>
+    <dd data-loan-text="loan_name">
+      {{ details.loan_name|default:'—' }}
+    </dd>
+  </div>
+  <div>
+    <dt>Loan Account Number</dt>
+    <dd data-loan-text="loan_account_number">
+      {{ details.loan_account_number|default:'—' }}
+    </dd>
+  </div>
+  <div>
+    <dt>Received Date</dt>
+    <dd data-loan-text="received_on">
+      {{ details.received_on|default:'—' }}
+    </dd>
+  </div>
+  <div>
+    <dt>Applicable instalment due date</dt>
+    <dd data-loan-text="instalment_due_date">
+      {{ details.instalment_due_date|default:'—' }}
+    </dd>
+  </div>
+  <div>
+    <dt>Opening Principal Balance</dt>
+    <dd data-loan-money="opening_principal">
+      {{ details.opening_principal|currency }}
+    </dd>
+  </div>
+  <div>
+    <dt>Applicable Principal Due</dt>
+    <dd data-loan-money="principal_due">
+      {{ details.principal_due|currency }}
+    </dd>
+  </div>
+  <div>
+    <dt>Applicable Interest Due</dt>
+    <dd data-loan-money="interest_due">
+      {{ details.interest_due|currency }}
+    </dd>
+  </div>
+  <div>
+    <dt>Total Expected Repayment</dt>
+    <dd data-loan-money="expected_repayment">
+      {{ details.expected_repayment|currency }}
+    </dd>
+  </div>
+  <div>
+    <dt>Allocated Amount</dt>
+    <dd data-loan-money="received_amount">
+      {{ details.received_amount|currency }}
+    </dd>
+  </div>
+  <div>
+    <dt>Interest Paid</dt>
+    <dd data-loan-money="interest_paid">
+      {{ details.interest_paid|currency }}
+    </dd>
+  </div>
+  <div>
+    <dt>Principal Paid</dt>
+    <dd data-loan-money="principal_paid">
+      {{ details.principal_paid|currency }}
+    </dd>
+  </div>
+  <div>
+    <dt>Approved recoveries paid</dt>
+    <dd data-loan-money="charges_paid">
+      {{ details.charges_paid|currency }}
+    </dd>
+  </div>
+  <div>
+    <dt>Unpaid Scheduled Principal</dt>
+    <dd data-loan-money="outstanding_principal_instalment">
+      {{ details.outstanding_principal_instalment|currency }}
+    </dd>
+  </div>
+  <div>
+    <dt>Outstanding Interest</dt>
+    <dd data-loan-money="outstanding_interest">
+      {{ details.outstanding_interest|currency }}
+    </dd>
+  </div>
+  <div>
+    <dt>Closing Principal Balance</dt>
+    <dd data-loan-money="closing_principal">
+      {{ details.closing_principal|currency }}
+    </dd>
+  </div>
+  <div>
+    <dt>Remaining Contribution Balance</dt>
+    <dd data-loan-remaining>
+      {{ remaining|currency }}
+    </dd>
+  </div>
+</dl>
