@@ -109,7 +109,10 @@
                 <td>
                   <a class="text-link" href="{% url 'loan_account_detail' loan.id %}">{{ loan.loan_name }} · {{ loan.loan_account_number }}</a>
                 </td>
-                <td>{{ loan.status|capfirst }}</td>
+                <td>
+                  {{ loan.status|capfirst }}
+                  {% if not loan.is_active %}<span class="badge">Disabled</span>{% endif %}
+                </td>
                 <td>{{ loan.approved_amount|currency }}</td>
                 <td>{{ loan.period_months }}</td>
                 <td>{{ loan.interest_rate }}% {{ loan.rate_frequency }}</td>

@@ -10,6 +10,7 @@
     <h1 class="page-title">Loan account {{ loan.account_number }}</h1>
     <p class="muted mt-3">{{ loan.member }} · {{ loan.effective_status }}</p>
   </div>
+  {% include 'loans/account_availability.html' %}
   <section class="card mb-6">
     <div class="card-heading">
       <h2 class="section-title">Loan Department information shared with Finance</h2>
@@ -125,7 +126,7 @@
     </p>
   </section>
   {% if loan.status == 'active' or loan.status == 'overdue' %}
-    {% if perms.members.add_loanrepayment %}
+    {% if loan.is_active and perms.members.add_loanrepayment %}
       <form method="post"
             action="{% url 'loan_action' loan.pk %}"
             class="form-section"
@@ -199,7 +200,10 @@
           <tbody>
             {% for posting in postings %}
               <tr>
-                <td>{{ posting.posted_on }}</td>
+                <td>
+                  {{ posting.posted_on }}
+                  <p class="field-help">{{ posting.get_kind_display }}</p>
+                </td>
                 <td>{{ posting.principal|currency }}</td>
                 <td>{{ posting.interest|currency }}</td>
                 <td>{{ posting.charges|currency }}</td>
@@ -212,6 +216,7 @@
                 </td>
                 <td>
                   {{ posting.reference }}
+                  <p class="field-help">{{ posting.source_label }}</p>
                   {% if posting.receipt_allocation and perms.members.view_paymenttransaction %}
                     <p>
                       <a class="text-link"

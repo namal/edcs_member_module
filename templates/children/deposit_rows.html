@@ -26,9 +26,6 @@
         {% if perms.members.change_childdeposit %}
           <a class="text-link" href="{% url 'child_deposit_edit' deposit.pk %}">Edit</a>
         {% endif %}
-        {% if perms.members.delete_childdeposit %}
-          <a class="text-link" href="{% url 'child_deposit_delete' deposit.pk %}">Delete</a>
-        {% endif %}
       </div>
     </td>
   </tr>

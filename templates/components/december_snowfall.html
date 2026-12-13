@@ -1,0 +1,9 @@
+{% load static tz %}
+
+{% timezone 'Asia/Colombo' %}
+{% now 'n' as current_month %}
+{% if current_month == '12' %}
+  <link rel="stylesheet" href="{% static 'css/snowfall.css' %}?v=1">
+  <script src="{% static 'js/snowfall.js' %}?v=1" defer></script>
+{% endif %}
+{% endtimezone %}

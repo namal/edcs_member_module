@@ -32,6 +32,18 @@ class PostingQuerySet(models.QuerySet):
 def guard_posting_edit(entry):
     if not entry.pk:
         return
+    if hasattr(entry, "payment_type_id"):
+        from .models import AccountTransfer
+
+        if AccountTransfer.objects.filter(
+            models.Q(source_entry_id=entry.pk)
+            | models.Q(destination_entry_id=entry.pk)
+            | models.Q(source_reversal_id=entry.pk)
+            | models.Q(destination_reversal_id=entry.pk)
+        ).exists():
+            raise ValidationError(
+                "Account transfer postings are immutable. Request an approved reversal in Account-to-Account Transfer."
+            )
     actor = ledger_actor.get()
     if actor is not None:
         from .models import ChildDeposit, PaymentTransaction
@@ -71,6 +83,13 @@ def validate_correction(entry):
     original = type(entry).objects.filter(pk=entry.reverses_id).first()
     if original is None or original.pk == entry.pk:
         raise ValidationError("Choose a valid original entry to correct.")
+    if getattr(original, "source", "") == "transfer":
+        from .account_transfer_models import transfer_write
+
+        if not transfer_write.get():
+            raise ValidationError(
+                "Account transfer corrections require an independently approved reversal in Account-to-Account Transfer."
+            )
     if (
         type(entry)
         .objects.filter(reverses_id=original.pk)

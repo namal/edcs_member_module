@@ -32,6 +32,7 @@ GROUPS = (
             "payment_plan_templates",
             "member_balance",
             "payment_transactions",
+            "account_transfers",
         ),
     ),
     (

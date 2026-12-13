@@ -16,7 +16,7 @@
     </dd>
   </div>
   <div>
-    <dt>Received Date</dt>
+    <dt>{{ date_label|default:'Received Date' }}</dt>
     <dd data-loan-text="received_on">
       {{ details.received_on|default:'—' }}
     </dd>
@@ -52,7 +52,7 @@
     </dd>
   </div>
   <div>
-    <dt>Allocated Amount</dt>
+    <dt>{{ amount_label|default:'Allocated Amount' }}</dt>
     <dd data-loan-money="received_amount">
       {{ details.received_amount|currency }}
     </dd>
@@ -93,10 +93,12 @@
       {{ details.closing_principal|currency }}
     </dd>
   </div>
-  <div>
-    <dt>Remaining Contribution Balance</dt>
-    <dd data-loan-remaining>
-      {{ remaining|currency }}
-    </dd>
-  </div>
+  {% if not hide_remaining %}
+    <div>
+      <dt>Remaining Contribution Balance</dt>
+      <dd data-loan-remaining>
+        {{ remaining|currency }}
+      </dd>
+    </div>
+  {% endif %}
 </dl>

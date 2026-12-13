@@ -8,13 +8,14 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404
+from django.db import transaction
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from .test_support import legacy_member
 from . import models as m
-from .access_forms import WorkspaceUserForm
+from .access_forms import WorkspaceUserForm, workspace_permissions
 from .approval_services import decide
 from .child_interest import post_child_interest_year, save_child_interest_year
 from .contribution_services import allocation_preview, post_receipt
@@ -173,6 +174,135 @@ class LedgerAccessTests(TestCase):
 
     def assert_denied(self, response):
         self.assertIn(response.status_code, (403, 404))
+
+    def shared_user(self, username):
+        user = get_user_model().objects.create_user(username)
+        user.assigned_districts.add(self.district)
+        user.user_permissions.set(self.user.user_permissions.all())
+        profile = m.LedgerOfficerProfile.objects.create(
+            user=user, epf_number=f"SHARED-{username}"
+        )
+        profile.zonal_offices.add(self.office)
+        return user, profile
+
+    def shared_user_payload(self, user, **overrides):
+        payload = {
+            "username": user.username,
+            "is_active": "on",
+            "epf_number": user.ledger_profile.epf_number,
+            "districts": [self.district.pk],
+            "zonal_offices": [self.office.pk],
+            "lagers": [self.own["lager"].pk],
+            "module_permissions": list(
+                user.user_permissions.filter(
+                    pk__in=workspace_permissions()
+                ).values_list("pk", flat=True)
+            ),
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_two_users_can_share_one_lager_through_the_user_editor(self):
+        owner_id = self.own["lager"].maintenance_officer_id
+        for name in ("test1", "test2"):
+            user, profile = self.shared_user(name)
+            self.assertFalse(accessible_members(user).exists())
+            self.client.force_login(self.admin)
+            response = self.client.post(
+                reverse("access_user_edit", args=[user.pk]),
+                self.shared_user_payload(user),
+            )
+            self.assertRedirects(response, reverse("access_users"))
+            page = self.client.get(reverse("access_user_edit", args=[user.pk]))
+            self.assertEqual(
+                page.context["form"]["lagers"].value(), [self.own["lager"].pk]
+            )
+            self.assertContains(page, "Shared lager access")
+            self.assertEqual(set(accessible_members(user)), {self.own["member"]})
+            self.assertEqual(
+                set(district_records(user, m.OpeningBalance)), {self.own["opening"]}
+            )
+            self.client.force_login(user)
+            self.assertContains(
+                self.client.get(reverse("member_list")), self.own["member"].full_name
+            )
+            self.assertEqual(
+                self.client.get(
+                    reverse("member_detail", args=[self.own["member"].pk])
+                ).status_code,
+                200,
+            )
+            self.assert_denied(
+                self.client.get(
+                    reverse("member_detail", args=[self.other["member"].pk])
+                )
+            )
+        self.own["lager"].refresh_from_db()
+        self.assertEqual(self.own["lager"].maintenance_officer_id, owner_id)
+        self.assertEqual(set(accessible_members(self.user)), {self.own["member"]})
+
+    def test_removing_shared_lager_immediately_revokes_existing_session_access(self):
+        user, profile = self.shared_user("shared-revoke")
+        profile.lagers.add(self.own["lager"])
+        session = Client()
+        session.force_login(user)
+        url = reverse("member_detail", args=[self.own["member"].pk])
+        self.assertEqual(session.get(url).status_code, 200)
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("access_user_edit", args=[user.pk]),
+            self.shared_user_payload(user, lagers=[]),
+        )
+        self.assertRedirects(response, reverse("access_users"))
+        self.assert_denied(session.get(url))
+        self.assertFalse(district_records(user, m.OpeningBalance).exists())
+
+    def test_shared_lager_still_requires_epf_locations_activity_and_module_permission(
+        self,
+    ):
+        user, profile = self.shared_user("shared-scope")
+        profile.lagers.add(self.own["lager"])
+        self.assertEqual(accessible_members(user).count(), 1)
+        user.user_permissions.clear()
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(reverse("member_list")).status_code, 403)
+        profile.zonal_offices.clear()
+        self.assertFalse(accessible_members(user).exists())
+        profile.zonal_offices.add(self.office)
+        user.assigned_districts.clear()
+        self.assertFalse(accessible_members(user).exists())
+        user.assigned_districts.add(self.district)
+        profile.epf_number = None
+        profile.save()
+        self.assertFalse(accessible_members(user).exists())
+        profile.epf_number = "RESTORED-EPF"
+        profile.save()
+        user.is_active = False
+        user.save()
+        self.assertFalse(accessible_members(user).exists())
+
+    def test_shared_lager_rejects_forged_location_and_missing_epf_assignments(self):
+        user, profile = self.shared_user("shared-invalid")
+        profile.zonal_offices.clear()
+        for reverse_assignment in (False, True):
+            with self.subTest(reverse=reverse_assignment):
+                with self.assertRaises(ValidationError), transaction.atomic():
+                    if reverse_assignment:
+                        self.own["lager"].access_profiles.add(profile)
+                    else:
+                        profile.lagers.add(self.own["lager"])
+        for overrides, field in (
+            ({"zonal_offices": []}, "lagers"),
+            ({"epf_number": ""}, "epf_number"),
+        ):
+            form = WorkspaceUserForm(
+                self.shared_user_payload(user, **overrides),
+                instance=user,
+                actor=self.admin,
+            )
+            self.assertFalse(form.is_valid())
+            self.assertIn(field, form.errors)
+        self.assertFalse(profile.lagers.exists())
 
     def test_same_district_ledger_ownership_filters_every_member_linked_model(self):
         for key in (

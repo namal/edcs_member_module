@@ -1,0 +1,20 @@
+{% load tz %}
+
+{% timezone 'Asia/Colombo' %}
+{% now 'n' as current_month %}
+{% if current_month == '12' %}
+  <div class="alert border-brand-100 bg-brand-50 text-brand-700"
+       aria-label="Current month and Sri Lanka time">
+    <svg class="icon h-4 w-4" aria-hidden="true">
+      <use href="#i-calendar" />
+    </svg>
+    <span class="flex flex-wrap items-center gap-3">
+      <time datetime="{% now 'Y-m-d' %}" class="font-semibold">December {% now 'd, Y' %}</time>
+      <span>
+        <time data-current-time datetime="{% now 'c' %}">{% now 'h:i:s A' %}</time>
+        <span class="text-xs">(Sri Lanka)</span>
+      </span>
+    </span>
+  </div>
+{% endif %}
+{% endtimezone %}

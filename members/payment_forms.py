@@ -7,7 +7,6 @@ from django.db.models import Q
 from .forms import StyledModelForm
 from .models import (
     AccountType,
-    District,
     Member,
     PaymentPlan,
     PaymentPlanAmount,
@@ -36,6 +35,7 @@ class PaymentTypeForm(StyledModelForm):
             "is_active",
         ]
         widgets = {
+            "branch": forms.HiddenInput(),
             "interest_rate": forms.NumberInput(
                 attrs={"min": "0", "max": "100", "step": "0.01"}
             ),
@@ -53,18 +53,10 @@ class PaymentTypeForm(StyledModelForm):
             self.data.setdefault(
                 self.add_prefix("account_type"), self.instance.account_type_id or ""
             )
-            self.data.setdefault(
-                self.add_prefix("branch"), self.instance.branch_id or ""
-            )
         self.fields["account_type"].required = True
-        self.fields["branch"].required = (
-            self.instance.branch_id is not None or not self.instance.pk
-        )
-        self.fields["branch"].queryset = (
-            accessible_districts(self.user)
-            if self.user is not None
-            else District.objects.all()
-        )
+        self.fields["branch"].required = False
+        self.fields["branch"].disabled = True
+        self.fields["branch"].initial = self.instance.branch_id
         self.fields["account_type"].queryset = AccountType.objects.filter(
             Q(is_active=True) | Q(pk=self.instance.account_type_id)
         )
@@ -242,6 +234,7 @@ class PaymentPlanTemplateForm(ContributionFields, StyledModelForm):
         super().__init__(*args, **kwargs)
         rows = list(self.instance.amounts.all()) if self.instance.pk else []
         existing = {item.payment_type_id: item.amount for item in rows}
+        self.saved_account_ids = set(existing)
         self.add_contribution_fields(
             existing,
             template=True,
@@ -250,6 +243,24 @@ class PaymentPlanTemplateForm(ContributionFields, StyledModelForm):
             },
             fixed={item.payment_type_id: item.is_fixed for item in rows},
         )
+
+    @property
+    def template_account_rows(self):
+        return [
+            {
+                "id": item.pk,
+                "amount": self[f"amount_{item.pk}"],
+                "fixed": self[f"fixed_{item.pk}"],
+                "selected": item.pk in self.locked_amounts
+                or (
+                    self.add_prefix(f"amount_{item.pk}") in self.data
+                    if self.is_bound
+                    else item.pk in self.saved_account_ids
+                ),
+                "locked": item.pk in self.locked_amounts,
+            }
+            for item in self.payment_types
+        ]
 
     def clean_name(self):
         value = self.cleaned_data["name"].strip()

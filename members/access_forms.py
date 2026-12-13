@@ -11,7 +11,8 @@ from .permissions import (
     CUSTOM_MODULE_PERMISSIONS,
     permission_name,
 )
-from .models import District, OfficeLocation, LedgerOfficerProfile, MemberLedger
+from .models import District, OfficeLocation, LedgerOfficerProfile, MemberLedger, Lager
+from .navigation import GROUPS
 
 
 def workspace_permissions():
@@ -66,6 +67,7 @@ class AccessFormMixin:
         rows = [
             {
                 "label": label,
+                "section": section,
                 "cells": [
                     {
                         "id": (
@@ -83,13 +85,14 @@ class AccessFormMixin:
                     for action in ACTIONS
                 ],
             }
-            for model, label, *_ in MODULES
+            for model, label, section, *_ in MODULES
         ]
         permission = catalog.get("view_securityauditlog")
         if permission:
             rows.append(
                 {
                     "label": "User & role security audit logs",
+                    "section": "audit_logs",
                     "cells": [
                         {
                             "id": permission.pk if action == "view" else None,
@@ -110,6 +113,15 @@ class AccessFormMixin:
                 rows.append(
                     {
                         "label": label,
+                        "section": next(
+                            (
+                                section
+                                for model, _, section, *_ in MODULES
+                                if model._meta.model_name
+                                == permission.content_type.model
+                            ),
+                            "audit_logs",
+                        ),
                         "cells": [
                             {
                                 "id": permission.pk if action == "view" else None,
@@ -122,6 +134,23 @@ class AccessFormMixin:
                     }
                 )
         return rows
+
+    def permission_groups(self, rows):
+        groups = []
+        grouped_sections = set()
+        for key, label, _, sections in GROUPS:
+            group_rows = [
+                row for section in sections for row in rows if row["section"] == section
+            ]
+            if group_rows:
+                groups.append({"key": key, "label": label, "rows": group_rows})
+                grouped_sections.update(sections)
+        remaining = [row for row in rows if row["section"] not in grouped_sections]
+        if remaining:
+            groups.append(
+                {"key": "other", "label": "Other permissions", "rows": remaining}
+            )
+        return groups
 
 
 class WorkspaceUserForm(AccessFormMixin, forms.ModelForm):
@@ -141,6 +170,15 @@ class WorkspaceUserForm(AccessFormMixin, forms.ModelForm):
         widget=forms.CheckboxSelectMultiple(),
         label="Assigned branches",
         help_text="Choose one or more branches. Module permissions apply only within these branches. No selection means no branch record access. Administrators have access to every branch.",
+    )
+    lagers = forms.ModelMultipleChoiceField(
+        label="Shared lager access",
+        queryset=Lager.objects.select_related("zonal_office__district").order_by(
+            "zonal_office__district__name", "zonal_office__name", "name", "pk"
+        ),
+        required=False,
+        widget=forms.CheckboxSelectMultiple(),
+        help_text="Select lagers this user can share with their maintenance officer. An EPF number and matching branch and zonal office assignments are required. Module permissions control the available actions.",
     )
     roles = forms.ModelMultipleChoiceField(
         queryset=Group.objects.order_by("name"),
@@ -181,10 +219,12 @@ class WorkspaceUserForm(AccessFormMixin, forms.ModelForm):
         )
         if profile:
             self.initial.update(
-                epf_number=profile.epf_number, zonal_offices=profile.zonal_offices.all()
+                epf_number=profile.epf_number,
+                zonal_offices=profile.zonal_offices.all(),
+                lagers=profile.lagers.all(),
             )
         self.fields["epf_number"].help_text = (
-            "Required when this user is assigned as a Ledger Maintenance Officer."
+            "Required for maintenance officer assignments and shared lager access."
         )
         self.fields["email"].help_text = (
             "Optional. A welcome email is sent after a new account is saved "
@@ -236,6 +276,18 @@ class WorkspaceUserForm(AccessFormMixin, forms.ModelForm):
             self.add_error(
                 "zonal_offices",
                 "Choose zonal offices belonging to the selected branches.",
+            )
+        lagers = data.get("lagers", [])
+        if lagers and not epf:
+            self.add_error("epf_number", "Enter an EPF number for shared lager access.")
+        zone_ids = {office.pk for office in zones}
+        if any(
+            lager.zonal_office_id not in zone_ids
+            or lager.zonal_office.district_id not in district_ids
+            for lager in lagers
+        ):
+            self.add_error(
+                "lagers", "Choose lagers in the selected branches and zonal offices."
             )
         if self.instance.pk:
             if self.instance.assigned_lagers.exists() and (
@@ -308,6 +360,17 @@ class WorkspaceUserForm(AccessFormMixin, forms.ModelForm):
             group["choices"].append(choices[str(office.pk)])
         return list(groups.values())
 
+    @property
+    def lager_groups(self):
+        choices = {str(choice.data["value"]): choice for choice in self["lagers"]}
+        groups = {}
+        for lager in self.fields["lagers"].queryset:
+            group = groups.setdefault(
+                lager.zonal_office_id, {"office": lager.zonal_office, "choices": []}
+            )
+            group["choices"].append(choices[str(lager.pk)])
+        return list(groups.values())
+
     @transaction.atomic
     def save(self):
         if self.instance.pk:
@@ -328,6 +391,7 @@ class WorkspaceUserForm(AccessFormMixin, forms.ModelForm):
             },
         )
         profile.zonal_offices.set(self.cleaned_data["zonal_offices"])
+        profile.lagers.set(self.cleaned_data["lagers"])
         return user
 
 

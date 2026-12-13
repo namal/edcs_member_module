@@ -29,6 +29,54 @@ class PaymentTemplateTests(TestCase):
     def setUp(self):
         self.client.force_login(self.user)
 
+    def test_account_picker_starts_empty_and_loads_saved_rows_for_editing(self):
+        form = PaymentPlanTemplateForm(user=self.user)
+        self.assertTrue(form.template_account_rows)
+        self.assertFalse(any(row["selected"] for row in form.template_account_rows))
+        form = PaymentPlanTemplateForm(instance=self.template, user=self.user)
+        self.assertEqual(
+            [row["id"] for row in form.template_account_rows if row["selected"]],
+            [self.type.pk],
+        )
+        response = self.client.get(reverse("payment_plan_template_create"))
+        self.assertContains(response, "data-template-account-select")
+        self.assertContains(response, "Add account")
+
+    def test_new_accounts_appear_in_the_picker_and_submitted_errors_keep_rows_selected(
+        self,
+    ):
+        account = PaymentType.objects.create(name="New selectable account")
+        form = PaymentPlanTemplateForm(
+            {"name": "Invalid amount", f"amount_{account.pk}": "invalid"},
+            user=self.user,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertEqual(
+            [row["id"] for row in form.template_account_rows if row["selected"]],
+            [account.pk],
+        )
+        self.assertIn(f"amount_{account.pk}", form.errors)
+
+    def test_removing_a_variable_account_keeps_other_template_rows_and_member_plans(
+        self,
+    ):
+        plan = self.assign()
+        PaymentPlanTemplateAmount.objects.create(
+            template=self.template, payment_type=self.other_type, amount="75"
+        )
+        form = PaymentPlanTemplateForm(
+            {"name": self.template.name, f"amount_{self.other_type.pk}": "125"},
+            instance=self.template,
+            user=self.user,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        template = form.save()
+        self.assertEqual(
+            list(template.amounts.values_list("payment_type_id", "amount")),
+            [(self.other_type.pk, Decimal("125"))],
+        )
+        self.assertEqual(plan.monthly_total, Decimal("500"))
+
     def assign(self, member=None, **data):
         form = PaymentPlanForm(
             {
@@ -86,7 +134,7 @@ class PaymentTemplateTests(TestCase):
         self.assertEqual(plan.monthly_total, Decimal("125"))
         self.assertEqual(self.template.monthly_total, Decimal("500"))
 
-    def test_template_edits_and_deletion_do_not_change_assigned_amounts(self):
+    def test_template_edits_and_disabling_do_not_change_assigned_amounts(self):
         plan = self.assign()
         form = PaymentPlanTemplateForm(
             {
@@ -101,9 +149,10 @@ class PaymentTemplateTests(TestCase):
         plan.refresh_from_db()
         self.assertEqual(plan.monthly_total, Decimal("500"))
         self.assertEqual(plan.source_template_name, "Standard monthly plan")
-        self.template.delete()
+        self.template.is_active = False
+        self.template.save()
         plan.refresh_from_db()
-        self.assertIsNone(plan.source_template_id)
+        self.assertEqual(plan.source_template_id, self.template.pk)
         self.assertEqual(plan.source_template_name, "Standard monthly plan")
         self.assertEqual(plan.monthly_total, Decimal("500"))
 

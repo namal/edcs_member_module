@@ -15,10 +15,12 @@
     <link rel="stylesheet" href="{% static 'css/tailwind.css' %}?v=edcs-26">
     <script src="{% static 'js/currency.js' %}?v=1" defer></script>
     <script src="{% static 'js/contribution-balances.js' %}?v=2" defer></script>
-    <script src="{% static 'js/app.js' %}?v=30" defer></script>
+    <script src="{% static 'js/app.js' %}?v=32" defer></script>
     <script src="{% static 'js/form-layout.js' %}?v=1" defer></script>
     <script src="{% static 'js/password-toggle.js' %}?v=2" defer></script>
     <script src="{% static 'js/month-picker.js' %}?v=1" defer></script>
+    <script src="{% static 'js/current-time.js' %}?v=1" defer></script>
+    {% include 'components/december_snowfall.html' %}
     <script src="{% static 'js/debit-credit-entry.js' %}?v=2"
             data-entry-url="{% url 'payment_transaction_create' %}"
             defer></script>
@@ -137,6 +139,7 @@
       <main id="main-content"
             class="mx-auto max-w-[1540px] px-5 py-7 sm:px-8 xl:px-10 xl:py-8"
             tabindex="-1">
+        {% include 'components/december_banner.html' %}
         {% for message in messages %}
           <div class="alert {% if message.tags == 'error' %}message-error{% else %}message-success{% endif %}"
                role="status">

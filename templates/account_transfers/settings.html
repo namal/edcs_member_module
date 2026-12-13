@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+
+{% load static %}
+
+{% block content %}
+  {% include 'account_transfers/nav.html' %}
+  <h1 class="page-title mb-5">Transfer policies and approval levels</h1>
+  <section class="form-section">
+    <h2 class="section-title">Account transfer policy</h2>
+    <p class="field-help mt-3">
+      Eligible ordinary deposit accounts, including Special Deposit, support loan recovery. Payable source accounts need explicit permission here. Fixed deposit withdrawal rules remain enforced. Frozen accounts cannot transfer. Minimum balances also protect subsequent balances for backdated transfers.
+    </p>
+    <form method="get" class="mt-4">
+      <label>
+        Select existing policy
+        <select class="field-input" name="account">
+          <option value="">Select account policy</option>
+          {% for policy in policies %}<option value="{{ policy.account_id }}">{{ policy.account }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="btn btn-secondary mt-3">Load policy</button>
+    </form>
+    <form method="post" class="mt-4">
+      {% csrf_token %}
+      <div class="form-grid">{{ form.as_div }}</div>
+      <button class="btn btn-primary mt-4" name="action" value="policy">Save account policy</button>
+    </form>
+  </section>
+  <form method="post" class="form-section" data-transfer-levels>
+    {% csrf_token %}
+    <h2 class="section-title">Approval hierarchy</h2>
+    <p class="field-help mt-3">
+      These levels use the existing Approval Hierarchy records. Pending transfers retain their original assigned reviewers. Administrators can approve any pending transfer, including their own requests. Ordinary users cannot approve their own transfers. Reversals always require an independent reviewer. Without configured levels, an administrator or a different user with approval permission must approve.
+    </p>
+    {{ levels.management_form }}{{ levels.non_form_errors }}
+    <div data-level-rows>
+      {% for level in levels %}
+        <div class="form-section">
+          {{ level.position.as_field_group }}{{ level.name.as_field_group }}{{ level.approvers.as_field_group }}{{ level.allow_rejection.as_field_group }}{{ level.DELETE.as_field_group }}
+        </div>
+      {% endfor %}
+    </div>
+    <template data-level-template>
+      <div class="form-section">
+        {{ levels.empty_form.position.as_field_group }}{{ levels.empty_form.name.as_field_group }}{{ levels.empty_form.approvers.as_field_group }}{{ levels.empty_form.allow_rejection.as_field_group }}{{ levels.empty_form.DELETE.as_field_group }}
+      </div>
+    </template>
+    <div class="form-actions mt-4">
+      <button class="btn btn-secondary" type="button" data-level-add>Add approval level</button>
+      <button class="btn btn-primary" name="action" value="levels">Save approval hierarchy</button>
+    </div>
+  </form>
+  <script src="{% static 'js/account-transfers.js' %}" defer></script>
+{% endblock %}

@@ -315,7 +315,11 @@ def loan_action(request, pk):
         d = form.cleaned_data
         action = d["action"]
         try:
-            if action == "submit":
+            if action in ("enable", "disable"):
+                service.set_loan_active(
+                    request.user, pk, action == "enable", d["reason"]
+                )
+            elif action == "submit":
                 service.submit_loan(request.user, pk)
             elif action in ("approve", "reject"):
                 service.approve_loan(
@@ -753,7 +757,7 @@ def loan_repayment_create(request):
         loans=paginated(
             request,
             service.visible_loans(request.user)
-            .filter(status__in=["active", "overdue"])
+            .filter(is_active=True, status__in=["active", "overdue"])
             .select_related("member", "product"),
         ),
         statuses=[],

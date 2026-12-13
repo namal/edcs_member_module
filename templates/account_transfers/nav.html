@@ -1,0 +1,13 @@
+<div class="form-actions mb-5">
+  <a class="btn btn-secondary" href="{% url 'account_transfer_list' %}">Account-to-Account Transfer</a>
+  {% if perms.members.add_accounttransfer %}
+    <a class="btn btn-primary" href="{% url 'account_transfer_create' %}">New transfer</a>
+  {% endif %}
+  {% if perms.members.history_accounttransfer %}
+    <a class="btn btn-secondary" href="{% url 'account_transfer_history' %}">Transfer history</a>
+  {% endif %}
+  {% if perms.members.manage_accounttransferpolicy %}
+    <a class="btn btn-secondary"
+       href="{% url 'account_transfer_settings' %}">Policies &amp; approval levels</a>
+  {% endif %}
+</div>

@@ -204,7 +204,15 @@ def capture_balances(member, as_of):
         .exclude(status__in=["draft", "pending", "approved", "cancelled"])
         .select_related("product")
     ):
-        if (loan.migration_date if loan.is_migrated else loan.disbursed_on) <= as_of:
+        effective = (
+            loan.approval_date
+            if loan.department_record
+            else loan.migration_date if loan.is_migrated else loan.disbursed_on
+        )
+        if (effective and effective <= as_of) or (
+            loan.department_record
+            and loan.postings.filter(kind="repayment", posted_on__lte=as_of).exists()
+        ):
             member_loans.append(
                 dict(
                     loan_id=loan.pk,

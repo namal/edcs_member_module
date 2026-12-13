@@ -577,7 +577,7 @@ class FixDepositTests(TestCase):
                 self.client.get(
                     reverse(name, args=[self.foreign_account.pk])
                 ).status_code,
-                404,
+                403 if name == "fix_deposit_delete" else 404,
             )
         with self.assertRaises(Exception) as error:
             issue_loan(

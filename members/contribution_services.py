@@ -39,7 +39,7 @@ def member_loan_accounts(actor, member):
         return LoanAccount.objects.none()
     return (
         loan_services.visible_loans(actor)
-        .filter(member=member, status__in=("active", "overdue"))
+        .filter(member=member, is_active=True, status__in=("active", "overdue"))
         .filter(
             Q(outstanding_principal__gt=0)
             | Q(outstanding_interest__gt=0)
@@ -661,6 +661,7 @@ def post_receipt(actor, values, expected_fingerprint):
                         f"loan:{row['position']}:{row['loan_account_id']}",
                     ),
                     confirmed=True,
+                    source_module="receive_contribution",
                     reference=receipt.reference or receipt.receipt_number,
                     remarks=f"{receipt.receipt_number}: Remaining contribution allocation. {receipt.description}".strip(),
                 )

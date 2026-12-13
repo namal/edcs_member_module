@@ -92,7 +92,7 @@ def finance_data(actor, month, *, zonal_office=None, member=None):
         current = [row for row in loan.instalments.all() if row.is_current]
         due = (
             [row for row in current if month <= row.due_date < end]
-            if loan.status in ("active", "overdue")
+            if loan.is_active and loan.status in ("active", "overdue")
             else []
         )
         principal = sum((row.principal - row.principal_received for row in due), ZERO)
@@ -115,6 +115,7 @@ def finance_data(actor, month, *, zonal_office=None, member=None):
             or loan.reference,
             reference=loan.reference,
             status=loan.status,
+            is_active=loan.is_active,
             approved_amount=loan.amount,
             period_months=loan.period_months,
             interest_rate=loan.interest_rate,

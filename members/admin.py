@@ -3,6 +3,7 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
 from django.db.models import Count
+from .account_retention import DisableOnlyAdminMixin
 from .models import (
     Child,
     ChildDeposit,
@@ -82,7 +83,7 @@ class ChildDepositInterestYearAdmin(admin.ModelAdmin):
 
 
 @admin.register(FixDepositPolicy)
-class FixDepositPolicyAdmin(admin.ModelAdmin):
+class FixDepositPolicyAdmin(DisableOnlyAdminMixin, admin.ModelAdmin):
     list_display = [
         "name",
         "payment_type",
@@ -101,7 +102,7 @@ class FixDepositPolicyAdmin(admin.ModelAdmin):
 
 
 @admin.register(FixDepositAccount)
-class FixDepositAccountAdmin(admin.ModelAdmin):
+class FixDepositAccountAdmin(DisableOnlyAdminMixin, admin.ModelAdmin):
     list_display = ["member", "policy", "cycle_started_on", "is_active"]
     search_fields = ["member__member_no", "member__full_name"]
     list_select_related = ["member", "policy"]
@@ -157,7 +158,7 @@ class FixDepositWithdrawalAdmin(FixFinancialRecordAdmin):
 
 
 @admin.register(Child)
-class ChildAdmin(admin.ModelAdmin):
+class ChildAdmin(DisableOnlyAdminMixin, admin.ModelAdmin):
     list_display = ["name", "member", "date_of_birth", "is_active"]
     list_filter = ["member__district", "is_active"]
     search_fields = ["name", "member__member_no", "member__full_name"]
@@ -166,7 +167,7 @@ class ChildAdmin(admin.ModelAdmin):
 
 
 @admin.register(ChildDepositType)
-class ChildDepositTypeAdmin(admin.ModelAdmin):
+class ChildDepositTypeAdmin(DisableOnlyAdminMixin, admin.ModelAdmin):
     list_display = [
         "name",
         "age_threshold",
@@ -179,7 +180,7 @@ class ChildDepositTypeAdmin(admin.ModelAdmin):
 
 
 @admin.register(ChildDeposit)
-class ChildDepositAdmin(admin.ModelAdmin):
+class ChildDepositAdmin(DisableOnlyAdminMixin, admin.ModelAdmin):
     list_display = [
         "account_no",
         "child",
@@ -245,8 +246,16 @@ class LedgerOfficerProfileInline(admin.StackedInline):
     model = LedgerOfficerProfile
     extra = 0
     max_num = 1
-    fields = ["epf_number", "assigned_zonal_offices"]
-    readonly_fields = ["assigned_zonal_offices"]
+    fields = ["epf_number", "assigned_zonal_offices", "shared_lagers"]
+    readonly_fields = ["assigned_zonal_offices", "shared_lagers"]
+
+    @admin.display(description="Shared lager access")
+    def shared_lagers(self, obj):
+        if obj is None or not obj.pk:
+            return "Manage shared lagers in Administration → Users & access."
+        return (
+            ", ".join(obj.lagers.values_list("code", flat=True)) or "No shared lagers"
+        )
 
     @admin.display(description="Assigned zonal offices")
     def assigned_zonal_offices(self, obj):
@@ -408,7 +417,7 @@ class LagerAdmin(admin.ModelAdmin):
 
 
 @admin.register(PaymentType)
-class PaymentTypeAdmin(admin.ModelAdmin):
+class PaymentTypeAdmin(DisableOnlyAdminMixin, admin.ModelAdmin):
     list_display = [
         "account_type",
         "branch",
@@ -489,7 +498,7 @@ class PaymentPlanTemplateAmountInline(admin.TabularInline):
 
 
 @admin.register(PaymentPlanTemplate)
-class PaymentPlanTemplateAdmin(admin.ModelAdmin):
+class PaymentPlanTemplateAdmin(DisableOnlyAdminMixin, admin.ModelAdmin):
     list_display = ["name", "is_active", "monthly_total"]
     inlines = [PaymentPlanTemplateAmountInline]
     search_fields = ["name"]
@@ -659,7 +668,7 @@ from .models import AccountType
 
 
 @admin.register(AccountType)
-class AccountTypeAdmin(admin.ModelAdmin):
+class AccountTypeAdmin(DisableOnlyAdminMixin, admin.ModelAdmin):
     list_display = ["code", "name", "kind", "create_interest_payable", "is_active"]
     list_filter = ["kind", "is_active"]
     search_fields = ["code", "name"]
@@ -711,9 +720,9 @@ from .loan_forms import LoanMasterForm
 
 
 @admin.register(LoanMaster)
-class LoanMasterAdmin(admin.ModelAdmin):
+class LoanMasterAdmin(DisableOnlyAdminMixin, admin.ModelAdmin):
     form = LoanMasterForm
-    list_display = ["code", "name", "interest_rate"]
+    list_display = ["code", "name", "interest_rate", "is_active"]
     search_fields = ["code", "name"]
 
 
@@ -750,3 +759,18 @@ for report_model in (
     SalaryReportSubmission,
 ):
     admin.site.register(report_model, PermanentLedgerAdmin)
+
+from .account_transfer_models import (
+    AccountTransfer,
+    AccountTransferPolicy,
+    AccountTransferEvent,
+    AccountTransferDocument,
+)
+
+for transfer_model in (
+    AccountTransfer,
+    AccountTransferPolicy,
+    AccountTransferEvent,
+    AccountTransferDocument,
+):
+    admin.site.register(transfer_model, PermanentLedgerAdmin)

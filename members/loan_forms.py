@@ -23,11 +23,12 @@ class Style(CurrencyInputMixin):
 class LoanMasterForm(Style, forms.ModelForm):
     class Meta:
         model = LoanMaster
-        fields = ("code", "name", "interest_rate")
+        fields = ("code", "name", "interest_rate", "is_active")
         labels = {
             "code": "Loan ID",
             "name": "Loan name",
             "interest_rate": "Interest rate (%)",
+            "is_active": "Enabled",
         }
 
     def __init__(self, *args, **kwargs):
@@ -367,6 +368,8 @@ class LoanActionForm(Style, forms.Form):
                 "approve_amendment",
                 "reject_amendment",
                 "edit",
+                "enable",
+                "disable",
             )
         ]
     )
@@ -404,6 +407,8 @@ class LoanActionForm(Style, forms.Form):
             "suspend": ("reason",),
             "resume": ("reason",),
             "revise": ("reason",),
+            "enable": ("reason",),
+            "disable": ("reason",),
         }.get(action, ())
         for field in required:
             if (

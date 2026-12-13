@@ -9,6 +9,14 @@ class MembersConfig(AppConfig):
         from django.db.models.signals import pre_delete, post_delete, m2m_changed
         from .member_audit import audit_member_delete, protect_title_delete
         from .posting_policies import prevent_posting_delete
+        from .account_retention import DISABLE_ONLY_MODELS, prevent_account_delete
+
+        for name in DISABLE_ONLY_MODELS:
+            pre_delete.connect(
+                prevent_account_delete,
+                sender=self.get_model(name),
+                dispatch_uid=f"retain-account-{name}",
+            )
 
         for name in ("PaymentTransaction", "ChildDepositTransaction"):
             pre_delete.connect(
@@ -29,9 +37,15 @@ class MembersConfig(AppConfig):
         )
         from .transfer_models import (
             LedgerOfficerProfile,
+            validate_lager_assignments,
             validate_zonal_office_assignments,
         )
 
+        m2m_changed.connect(
+            validate_lager_assignments,
+            sender=LedgerOfficerProfile.lagers.through,
+            dispatch_uid="user-shared-lager-assignments",
+        )
         m2m_changed.connect(
             validate_zonal_office_assignments,
             sender=LedgerOfficerProfile.zonal_offices.through,

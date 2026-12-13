@@ -69,14 +69,19 @@ def _member(actor, pk, eligible=True):
     return member
 
 
-def _loan(actor, pk, eligible=True):
+def _loan(actor, pk, eligible=True, *, allow_disabled=False):
     identity = visible_loans(actor).values("member_id").get(pk=pk)
     member = _member(actor, identity["member_id"], eligible)
-    return (
+    loan = (
         LoanAccount.objects.select_for_update(of=("self",))
         .select_related("product", "member", "ledger")
         .get(pk=pk)
     )
+    if not allow_disabled and not loan.is_active:
+        raise ValidationError(
+            "This loan account is disabled. Enable it before recording new operations."
+        )
+    return loan
 
 
 def _day(value, label="Date"):
@@ -824,6 +829,46 @@ def _repayment_plan(
         .distinct()
         .order_by("posted_on", "pk")
     )
+    reversal = (
+        loan.postings.filter(kind="reversal").order_by("-posted_on", "-pk").first()
+    )
+    if reversal:
+        if day < reversal.posted_on:
+            raise ValidationError(
+                "A repayment before an approved repayment reversal requires an approved accounting correction."
+            )
+        repayments = [
+            entry
+            for entry in repayments
+            if (entry.posted_on, entry.pk) > (reversal.posted_on, reversal.pk)
+        ]
+        replay_ids = [entry.pk for entry in repayments]
+        by_id = {row.pk: row for row in rows}
+        for allocation in LoanAllocation.objects.filter(
+            posting_id__in=replay_ids, is_current=True
+        ):
+            row = by_id[allocation.instalment_id]
+            for component in ("principal", "interest", "charges"):
+                setattr(
+                    row,
+                    component + "_received",
+                    getattr(row, component + "_received")
+                    - getattr(allocation, component),
+                )
+        frozen_dates = {}
+        for allocation in (
+            LoanAllocation.objects.filter(instalment_id__in=by_id, is_current=True)
+            .exclude(posting_id__in=replay_ids)
+            .select_related("posting")
+        ):
+            frozen_dates[allocation.instalment_id] = max(
+                frozen_dates.get(
+                    allocation.instalment_id, allocation.posting.posted_on
+                ),
+                allocation.posting.posted_on,
+            )
+        for row in rows:
+            row.received_on = frozen_dates.get(row.pk)
     # Recoveries retain their original approval date during chronological replay.
     recoveries = {}
     recovery_decisions = {
@@ -855,7 +900,9 @@ def _repayment_plan(
             "schedule_version": loan.schedule_version,
         },
     )
-    rows, results = simulate_repayments(loan, rows, repayments, candidate, recoveries)
+    rows, results = simulate_repayments(
+        loan, rows, repayments, candidate, recoveries, reset_received=not bool(reversal)
+    )
     return rows, results, candidate, waivers
 
 
@@ -875,11 +922,16 @@ def preview_repayment(
         actor, loan, amount, day, settle, uuid4(), "", "", allow_zero=allow_zero
     )
     result = next(result for result in results if result["posting"] is candidate)
-    return {
+    preview = {
         **_receipt_snapshot(result),
+        "loan_id": loan.pk,
+        "member_id": loan.member_id,
         "loan_name": loan.loan_name,
         "loan_account_number": loan.account_number or loan.reference,
         "outstanding_balance": str(loan.outstanding_total),
+        "remaining_instalments_after_posting": sum(
+            row.number > 0 and row.outstanding > ZERO for row in rows
+        ),
         "balance_before_posting": {
             "principal": str(loan.outstanding_principal),
             "interest": str(loan.outstanding_interest),
@@ -908,6 +960,10 @@ def preview_repayment(
             for result in results
         ),
     }
+    from .approval_services import digest
+
+    preview["fingerprint"] = digest(preview)
+    return preview
 
 
 @transaction.atomic
@@ -922,8 +978,16 @@ def post_repayment(
     reference="",
     remarks="",
     settle=False,
+    source_module="member_loans",
 ):
     permission(actor, "add_loanrepayment")
+    if source_module not in (
+        "member_loans",
+        "receive_contribution",
+        "debit_credit",
+        "account_transfer",
+    ):
+        raise ValidationError("Choose a supported loan repayment source.")
     loan = _loan(actor, pk)
     previous = LoanRepayment.objects.filter(operation_key=operation_key).first()
     amount = money(amount)
@@ -935,6 +999,7 @@ def post_repayment(
             or previous.principal + previous.interest + previous.charges != amount
             or previous.posted_on != day
             or previous.details.get("early_settlement", False) != settle
+            or previous.source_module != source_module
         ):
             raise ValidationError(
                 "This receipt key was already used for a different payment."
@@ -947,6 +1012,7 @@ def post_repayment(
     rows, results, posting, waivers = _repayment_plan(
         actor, loan, amount, day, settle, operation_key, reference, remarks
     )
+    posting.details["source_module"] = source_module
     with writing(actor):
         waived = sum((value for _, value in waivers), ZERO)
         if waived:
@@ -1078,10 +1144,36 @@ def post_repayment(
             extra={
                 "posting": posting.pk,
                 "amount": str(amount),
+                "source_module": source_module,
                 "breakdown": posting.details["breakdown"],
             },
         )
     return posting
+
+
+@transaction.atomic
+def set_loan_active(actor, pk, active, reason):
+    permission(actor, "change_loanaccount")
+    loan = _loan(actor, pk, eligible=False, allow_disabled=True)
+    if not reason.strip():
+        raise ValidationError(
+            "Record the reason for enabling or disabling this account."
+        )
+    if loan.is_active == active:
+        return loan
+    with writing(actor):
+        before = loan.is_active
+        loan.is_active = active
+        loan.save(update_fields=["is_active", "updated_at"])
+        _decision(
+            loan,
+            actor,
+            "enable" if active else "disable",
+            loan.status,
+            reason,
+            extra={"account_enabled_before": before, "account_enabled_after": active},
+        )
+    return loan
 
 
 @transaction.atomic
@@ -1397,7 +1489,9 @@ def generate_deductions(actor, month, zonal_office):
     rows = (
         LoanInstalment.objects.filter(
             loan__in=visible_loans(actor).filter(
-                status__in=["active", "overdue"], member__office_location=zonal_office
+                is_active=True,
+                status__in=["active", "overdue"],
+                member__office_location=zonal_office,
             ),
             is_current=True,
             due_date__lt=end,
@@ -1510,6 +1604,10 @@ def balances_as_of(loan, day):
             p -= entry.principal
             i -= entry.interest
             c -= entry.charges
+        elif entry.kind == "reversal":
+            p += entry.principal
+            i += entry.interest
+            c += entry.charges
         elif entry.kind == "waiver":
             i -= entry.interest
         elif entry.kind == "recovery":
@@ -1519,3 +1617,122 @@ def balances_as_of(loan, day):
                 entry.details["old_interest"]
             )
     return dict(principal=p, interest=i, charges=c, total=p + i + c)
+
+
+@transaction.atomic
+def reverse_transfer_repayment(
+    actor, pk, original_pk, day, *, operation_key, transfer_reference
+):
+    """Append a compensating loan posting after independent transfer reversal approval.
+
+    Earlier repayments remain dated and allocated as posted. Subsequent receipts
+    start from this audited reversal boundary and reuse the normal simulator.
+    """
+    from .account_transfer_models import AccountTransfer, transfer_write
+
+    permission(actor, "reverse_accounttransfer")
+    permission(actor, "add_loanrepayment")
+    loan = _loan(actor, pk)
+    day = _day(day, "Reversal date")
+    transfer = AccountTransfer.objects.select_for_update().get(
+        reference=transfer_reference, loan_repayment_id=original_pk, to_loan=loan
+    )
+    if (
+        not transfer_write.get()
+        or transfer.status != "completed"
+        or transfer.reversal_status != "approved"
+        or transfer.reversal_approved_by_id != actor.pk
+        or transfer.reversal_step != len(transfer.reversal_steps)
+        or transfer.reversal_requested_by_id == actor.pk
+    ):
+        raise ValidationError(
+            "Complete independent account transfer reversal approval first."
+        )
+    original = loan.postings.get(
+        pk=original_pk, kind="repayment", details__source_module="account_transfer"
+    )
+    previous = loan.postings.filter(operation_key=operation_key).first()
+    if previous:
+        return previous
+    if loan.postings.filter(kind="reversal", details__reverses=original.pk).exists():
+        raise ValidationError("This repayment has already been reversed.")
+    if (
+        loan.status not in ("active", "overdue", "settled")
+        or day < original.posted_on
+        or loan.postings.filter(posted_on__gt=day).exists()
+    ):
+        raise ValidationError(
+            "Choose a reversal date after existing loan transactions for an eligible loan."
+        )
+    allocations = list(
+        original.allocations.filter(is_current=True).select_related("instalment")
+    )
+    if not allocations or any(not item.instalment.is_current for item in allocations):
+        raise ValidationError(
+            "An approved reschedule changed this repayment schedule. Correct the reschedule through approval before reversal."
+        )
+    with writing(actor):
+        for allocation in allocations:
+            row = LoanInstalment.objects.select_for_update().get(
+                pk=allocation.instalment_id
+            )
+            for component in ("principal", "interest", "charges"):
+                setattr(
+                    row,
+                    component + "_received",
+                    getattr(row, component + "_received")
+                    - getattr(allocation, component),
+                )
+            allocation.is_current = False
+            allocation.save(update_fields=["is_current"])
+            row.received_on = (
+                row.allocations.filter(is_current=True)
+                .order_by("-posting__posted_on", "-posting__pk")
+                .values_list("posting__posted_on", flat=True)
+                .first()
+            )
+            row.save()
+        posting = LoanRepayment.objects.create(
+            loan=loan,
+            operation_key=operation_key,
+            kind="reversal",
+            posted_on=day,
+            principal=original.principal,
+            interest=original.interest,
+            charges=original.charges,
+            reference=transfer_reference,
+            remarks=transfer.reversal_reason,
+            posted_by=actor,
+            details={
+                "source_module": "account_transfer",
+                "reverses": original.pk,
+                "approved_transfer": transfer.pk,
+            },
+        )
+        loan.outstanding_principal += original.principal
+        loan.outstanding_interest += original.interest
+        loan.outstanding_charges += original.charges
+        before = loan.status
+        loan.status = (
+            "overdue"
+            if any(
+                row.outstanding and row.due_date < timezone.localdate()
+                for row in loan.instalments.filter(is_current=True)
+            )
+            else "active"
+        )
+        loan.save()
+        _decision(
+            loan,
+            actor,
+            "repayment_reversed",
+            before,
+            transfer.reversal_reason,
+            day=day,
+            extra={
+                "posting": posting.pk,
+                "reverses": original.pk,
+                "transfer": transfer.pk,
+            },
+        )
+    return posting

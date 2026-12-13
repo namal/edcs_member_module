@@ -13,13 +13,18 @@ from .loan_calculations import ZERO
 COMPONENTS = ("interest", "charges", "principal")
 
 
-def simulate_repayments(loan, rows, postings, candidate, recovery_dates):
+def simulate_repayments(
+    loan, rows, postings, candidate, recovery_dates, *, reset_received=True
+):
     rows = [copy(row) for row in rows]
     for row in rows:
-        for component in COMPONENTS:
-            setattr(row, component + "_received", ZERO)
-        row.received_on = None
-    principal_balance = sum((row.principal for row in rows), ZERO)
+        if reset_received:
+            for component in COMPONENTS:
+                setattr(row, component + "_received", ZERO)
+            row.received_on = None
+    principal_balance = sum(
+        (row.principal - row.principal_received for row in rows), ZERO
+    )
     results = []
     entries = sorted(
         [*postings, candidate],

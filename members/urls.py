@@ -1,4 +1,5 @@
 from django.urls import path
+from . import account_transfer_views
 from . import (
     registration_reports,
     salary_report_views,
@@ -24,6 +25,57 @@ from . import (
 )
 
 urlpatterns = [
+    path(
+        "account-transfers/",
+        account_transfer_views.transfer_list,
+        name="account_transfer_list",
+    ),
+    path(
+        "account-transfers/history/",
+        account_transfer_views.transfer_list,
+        {"history": True},
+        name="account_transfer_history",
+    ),
+    path(
+        "account-transfers/new/",
+        account_transfer_views.transfer_form,
+        name="account_transfer_create",
+    ),
+    path(
+        "account-transfers/settings/",
+        account_transfer_views.transfer_settings,
+        name="account_transfer_settings",
+    ),
+    path(
+        "account-transfers/<int:pk>/",
+        account_transfer_views.transfer_detail,
+        name="account_transfer_detail",
+    ),
+    path(
+        "account-transfers/<int:pk>/edit/",
+        account_transfer_views.transfer_form,
+        name="account_transfer_edit",
+    ),
+    path(
+        "account-transfers/<int:pk>/action/",
+        account_transfer_views.transfer_action,
+        name="account_transfer_action",
+    ),
+    path(
+        "account-transfers/documents/<int:pk>/",
+        account_transfer_views.document_download,
+        name="account_transfer_document",
+    ),
+    path(
+        "api/account-transfers/accounts/",
+        account_transfer_views.account_choices,
+        name="account_transfer_accounts",
+    ),
+    path(
+        "api/account-transfers/preview/",
+        account_transfer_views.transfer_preview,
+        name="account_transfer_preview",
+    ),
     path(
         "reports/member-registrations/",
         registration_reports.registration_report,
@@ -493,6 +545,16 @@ urlpatterns = [
         "api/debit-credit/balances/",
         transaction_views.payment_transaction_balances,
         name="payment_transaction_balances",
+    ),
+    path(
+        "api/debit-credit/loan-accounts/",
+        contribution_views.contribution_loan_accounts,
+        name="payment_transaction_loan_accounts",
+    ),
+    path(
+        "api/debit-credit/loan-preview/",
+        contribution_views.contribution_loan_preview,
+        name="payment_transaction_loan_preview",
     ),
     path(
         "debit-credit/",

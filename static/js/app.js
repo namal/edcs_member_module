@@ -31,7 +31,8 @@
   document.querySelectorAll('[data-permission-matrix]').forEach((matrix) => {
     matrix.querySelectorAll('[data-permissions]').forEach((button) => {
       button.addEventListener('click', () => {
-        matrix.querySelectorAll('input[name="module_permissions"]').forEach((input) => {
+        const scope = button.closest('[data-permission-group]') || matrix;
+        scope.querySelectorAll('input[name="module_permissions"]').forEach((input) => {
           input.checked = button.dataset.permissions === 'all';
         });
       });
@@ -234,6 +235,8 @@
     const groups = [...form.querySelectorAll('[data-zone-group]')];
     const empty = form.querySelector('[data-zone-empty]');
     const feedback = form.querySelector('[data-zone-selection]');
+    const lagerGroups = [...form.querySelectorAll('[data-lager-group]')];
+    const lagerEmpty = form.querySelector('[data-lager-empty]');
     const update = () => {
       const selected = new Set(
         districts.filter((input) => input.checked).map((input) => input.value),
@@ -255,6 +258,27 @@
         ? 'No zonal offices are available for the selected branches.'
         : 'Select a branch above to see its zonal offices.';
       feedback.textContent = `${checked} zonal office${checked === 1 ? '' : 's'} selected.`;
+      const offices = new Set(
+        [...form.querySelectorAll('input[name="zonal_offices"]')]
+          .filter((input) => input.checked && !input.disabled)
+          .map((input) => input.value),
+      );
+      let visibleLagers = 0;
+      lagerGroups.forEach((group) => {
+        const show = offices.has(group.dataset.officeId);
+        group.hidden = !show;
+        if (show) visibleLagers += 1;
+        group.querySelectorAll('input[name="lagers"]').forEach((input) => {
+          input.disabled = !show;
+          if (!show) input.checked = false;
+        });
+      });
+      if (lagerEmpty) {
+        lagerEmpty.hidden = visibleLagers > 0;
+        lagerEmpty.textContent = offices.size
+          ? 'No lagers are available for the selected zonal offices.'
+          : 'Select a zonal office above to see its lagers.';
+      }
     };
     districts.forEach((input) => input.addEventListener('change', update));
     form
@@ -1034,9 +1058,10 @@
       const selected = balanceData.balances.find(
         (row) => String(row.payment_type_id) === select.value,
       );
-      selectedBalance.textContent = select.value
-        ? formatMoney(selected?.balance || '0.00')
-        : '—';
+      selectedBalance.textContent =
+        select.value && !select.value.startsWith('loan:')
+          ? formatMoney(selected?.balance || '0.00')
+          : '—';
       rows.replaceChildren();
       for (const row of balanceData.balances) {
         const tr = document.createElement('tr');
@@ -1462,18 +1487,87 @@
     directoryOffice?.addEventListener('change', updateDirectoryLagers);
   }
 
+  document.querySelectorAll('[data-template-accounts-form]').forEach((form) => {
+    const picker = form.querySelector('[data-template-account-picker]');
+    const select = form.querySelector('[data-template-account-select]');
+    const add = form.querySelector('[data-template-account-add]');
+    const rows = form.querySelector('[data-template-account-rows]');
+    const empty = form.querySelector('[data-template-account-empty]');
+    const feedback = form.querySelector('[data-template-account-feedback]');
+    const accounts = new Map(
+      [...rows.querySelectorAll('[data-template-account-row]')].map((row) => [
+        row.dataset.templateAccountRow,
+        row,
+      ]),
+    );
+    accounts.forEach((row) => {
+      const remove = row.querySelector('[data-template-account-remove]');
+      if (remove) remove.hidden = false;
+      if (row.dataset.accountSelected !== 'true') row.remove();
+    });
+    const sync = () => {
+      let selected = 0;
+      for (const option of select.options) {
+        if (!option.value) continue;
+        option.disabled = rows.contains(accounts.get(option.value));
+        if (option.disabled) selected += 1;
+      }
+      empty.hidden = selected > 0 || !accounts.size;
+      select.disabled = selected === accounts.size;
+      add.disabled = select.disabled || !select.value;
+    };
+    select.addEventListener('change', sync);
+    add.addEventListener('click', () => {
+      const row = accounts.get(select.value);
+      if (!row || rows.contains(row)) return;
+      const label = select.selectedOptions[0].textContent;
+      rows.append(row);
+      row.dataset.accountSelected = 'true';
+      select.value = '';
+      sync();
+      feedback.textContent = `${label} added.`;
+      const amount = row.querySelector('[data-monthly-amount]');
+      amount.focus();
+      amount.select();
+      form.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    rows.addEventListener('click', (event) => {
+      const remove = event.target.closest('[data-template-account-remove]');
+      if (!remove) return;
+      const row = remove.closest('[data-template-account-row]');
+      const amount = row.querySelector('[data-monthly-amount]');
+      row.remove();
+      row.dataset.accountSelected = 'false';
+      amount.value = '';
+      amount.setCustomValidity('');
+      row.querySelector('[data-fixed-toggle]').checked = false;
+      row
+        .querySelectorAll('[role="alert"], .field-error')
+        .forEach((error) => error.remove());
+      row
+        .querySelectorAll('.has-error')
+        .forEach((field) => field.classList.remove('has-error'));
+      sync();
+      feedback.textContent = 'Account removed from this template.';
+      select.focus();
+      form.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    picker.hidden = false;
+    sync();
+  });
+
   document
     .querySelectorAll('[data-payment-plan-form], [data-opening-balance-form]')
     .forEach((form) => {
-      const amounts = [
-        ...form.querySelectorAll('[data-monthly-amount], [data-balance-amount]'),
-      ];
       const total = form.querySelector('#monthly-plan-total, #opening-balance-total');
       const formatter = new Intl.NumberFormat('en-LK', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       });
       const updateTotal = () => {
+        const amounts = [
+          ...form.querySelectorAll('[data-monthly-amount], [data-balance-amount]'),
+        ];
         const cents = amounts.reduce((sum, input) => {
           const value = Number(Currency.raw(input.value));
           return (
@@ -1482,7 +1576,7 @@
         }, 0);
         total.textContent = formatter.format(cents / 100);
       };
-      amounts.forEach((input) => input.addEventListener('input', updateTotal));
+      form.addEventListener('input', updateTotal);
       updateTotal();
     });
 

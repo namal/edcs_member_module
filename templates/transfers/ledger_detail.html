@@ -173,6 +173,15 @@
                 <p>{{ row.snapshot.reference }}</p>
               </td>
               <td>
+                {% if row.snapshot.data.snapshot.loan %}
+                  {% with loan=row.snapshot.data.snapshot.loan %}
+                    <p>Interest paid: LKR {{ loan.interest_paid|currency }} · Principal paid: LKR {{ loan.principal_paid|currency }}</p>
+                    <p>
+                      Outstanding principal: LKR {{ loan.outstanding_principal_after_posting|currency }} · Outstanding interest: LKR {{ loan.outstanding_interest_after_posting|currency }}
+                    </p>
+                    <p>Remaining repayment obligations: {{ loan.remaining_instalments_after_posting }} instalment(s).</p>
+                  {% endwith %}
+                {% endif %}
                 <details>
                   <summary class="text-link cursor-pointer">Record #{{ row.record.source_id }}</summary>
                   <dl class="space-y-2 mt-3">

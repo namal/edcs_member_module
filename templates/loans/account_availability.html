@@ -1,0 +1,17 @@
+<section class="card mb-6 p-6">
+  <h2 class="section-title">Account availability: {{ loan.is_active|yesno:'Enabled,Disabled' }}</h2>
+  <p class="field-help mt-2">
+    Disabled accounts retain their balances and history. Enable the account before recording new operations or including it in new deductions.
+  </p>
+  {% if perms.members.change_loanaccount %}
+    <form method="post" action="{% url 'loan_action' loan.pk %}" class="mt-4">
+      {% csrf_token %}
+      <label class="field-label" for="availability-reason">Reason</label>
+      <textarea class="field-input" id="availability-reason" name="reason" required></textarea>
+      <button class="btn btn-secondary mt-3"
+              name="action"
+              value="{{ loan.is_active|yesno:'disable,enable' }}"
+              data-submit-label="Saving…">{{ loan.is_active|yesno:'Disable account,Enable account' }}</button>
+    </form>
+  {% endif %}
+</section>

@@ -191,6 +191,7 @@ def _data(actor, month, office, members):
     extras = {}
     instalments = LoanInstalment.objects.filter(
         loan__member_id__in=ids,
+        loan__is_active=True,
         loan__status__in=["active", "overdue"],
         is_current=True,
         due_date__gte=month,

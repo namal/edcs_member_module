@@ -719,6 +719,69 @@ class AdministrationTests(TestCase):
         }
         self.assertEqual(selected, {self.view.pk, self.add.pk})
 
+    def test_permission_groups_cover_the_catalog_once_in_user_and_role_editors(self):
+        from .access_forms import workspace_permissions
+        from .navigation import GROUPS
+
+        expected_ids = set(workspace_permissions().values_list("pk", flat=True))
+        for route, args in (
+            ("access_user_create", []),
+            ("access_user_edit", [self.user.pk]),
+            ("access_role_create", []),
+            ("access_role_edit", [self.role.pk]),
+        ):
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route, args=args))
+                groups = response.context["permission_groups"]
+                self.assertEqual(
+                    [group["key"] for group in groups], [g[0] for g in GROUPS]
+                )
+                ids = [
+                    cell["id"]
+                    for group in groups
+                    for row in group["rows"]
+                    for cell in row["cells"]
+                    if cell["id"]
+                ]
+                self.assertEqual(set(ids), expected_ids)
+                self.assertEqual(len(ids), len(expected_ids))
+                for group in groups:
+                    self.assertContains(
+                        response, f'data-permission-group="{group["key"]}"'
+                    )
+                    sections = next(g[3] for g in GROUPS if g[0] == group["key"])
+                    self.assertTrue(
+                        all(row["section"] in sections for row in group["rows"])
+                    )
+                loans = next(group for group in groups if group["key"] == "loans")
+                self.assertIn(
+                    "Can approve member loans and opening balances",
+                    [row["label"] for row in loans["rows"]],
+                )
+
+    def test_grouped_permissions_preserve_submitted_choices_after_validation_errors(
+        self,
+    ):
+        for route, args, payload in (
+            ("access_user_edit", [self.user.pk], self.user_payload(username="")),
+            (
+                "access_role_edit",
+                [self.role.pk],
+                {"name": "", "module_permissions": [self.view.pk, self.add.pk]},
+            ),
+        ):
+            with self.subTest(route=route):
+                response = self.client.post(reverse(route, args=args), payload)
+                self.assertEqual(response.status_code, 200)
+                selected = {
+                    cell["id"]
+                    for group in response.context["permission_groups"]
+                    for row in group["rows"]
+                    for cell in row["cells"]
+                    if cell["checked"]
+                }
+                self.assertEqual(selected, {self.view.pk, self.add.pk})
+
     def test_create_account_hashes_password_and_assigns_role(self):
         response = self.client.post(
             reverse("access_user_create"),

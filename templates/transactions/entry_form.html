@@ -1,17 +1,24 @@
 {% extends 'base.html' %}
 
+{% load static %}
+
 {% block body_class %}
   {% if request.GET.entry_popup == '1' and not entry and not correction %}transaction-entry-popup{% endif %}
 {% endblock %}
 
 {% block content %}
+  {% if not entry and not correction %}
+    <script src="{% static 'js/debit-credit-loans.js' %}" defer></script>
+  {% endif %}
   <div {% if not entry and not correction %}data-entry-workspace{% endif %}>
     <div class="mb-7" data-entry-heading>
       <p class="eyebrow mb-2">Debit / Credit</p>
       <h1 class="page-title">
         {{ title }}<span class="text-brand-600">.</span>
       </h1>
-      <p class="muted mt-2">Record one debit or credit for a member account or a child's registered deposit account.</p>
+      <p class="muted mt-2">
+        Record a debit or credit for a member account, a child's registered deposit account, or a repayment credit for an active member loan.
+      </p>
       <div class="transaction-entry-heading-actions">
         {% if perms.members.add_paymenttransaction %}
           <a class="btn btn-secondary mt-4" href="{% url 'contribution_create' %}">Receive and allocate a salary contribution</a>
@@ -36,10 +43,12 @@
     {% endif %}
     <form method="post"
           data-transaction-form
+          {% if not entry and not correction and perms.members.add_loanrepayment %}data-debit-credit-loans data-loan-accounts-url="{% url 'payment_transaction_loan_accounts' %}" data-loan-preview-url="{% url 'payment_transaction_loan_preview' %}" data-loan-today="{{ today|date:'Y-m-d' }}"{% endif %}
           {% if not entry and not correction %}data-entry-tabs-form data-entry-bound="{{ form.is_bound|yesno:'true,false' }}"{% endif %}
           data-balances-url="{% url 'payment_transaction_balances' %}"
           {% if entry %}data-entry-id="{{ entry.pk }}"{% endif %}>
       {% csrf_token %}{{ form.reverses }}
+      {% if form.operation_key %}{{ form.operation_key }}{{ form.loan_review_hash }}{% endif %}
       {% if form.errors %}
         <div class="alert message-error" role="alert">Please check the entry below. {{ form.non_field_errors }}</div>
       {% endif %}
@@ -87,7 +96,7 @@
             {% endif %}
           </div>
           {% if entry %}<p class="field-help mt-4">The member and subaccount stay fixed on saved entries.</p>{% endif %}
-          <p class="field-help mt-4" aria-live="polite">
+          <p class="field-help mt-4" aria-live="polite" data-deposit-interest>
             Subaccount interest rate: <output data-interest-rate>—</output>
             · Calculation frequency: <output data-interest-frequency>—</output>.
             Interest is not automatically calculated or posted.
@@ -177,6 +186,22 @@
             {% include 'components/field.html' with field=form.credit %}
             {% include 'components/field.html' with field=form.description wide=True %}
           </div>
+          {% if form.loan_confirmed %}
+            <div class="mt-4"
+                 data-entry-loan-preview
+                 {% if not form.loan_account %}hidden{% endif %}
+                 aria-live="polite">
+              <h3 class="section-title">Loan repayment allocation</h3>
+              <p class="field-help mt-3" data-entry-loan-status>
+                Review interest and principal allocation before confirming this credit.
+              </p>
+              {% include 'contributions/loan_breakdown.html' with details=form.loan_preview hide_remaining=True amount_label='Credit Amount' date_label='Transaction Date' %}
+              {% include 'components/field.html' with field=form.loan_confirmed %}
+              <p class="field-help mt-3">
+                Loan accounts accept credits only. Debits require the authorised loan adjustment or reversal process.
+              </p>
+            </div>
+          {% endif %}
         </section>
         {% if not entry and not correction %}</div>{% endif %}
       <div class="form-actions justify-end" data-entry-actions>

@@ -2,7 +2,7 @@
 
 {% block content %}
   <h1 class="page-title mb-5">{{ title }}</h1>
-  <form method="post" data-payment-plan-form>
+  <form method="post" data-payment-plan-form data-template-accounts-form>
     {% csrf_token %}
     {% if form.non_field_errors %}
       <div class="alert message-error" role="alert">{{ form.non_field_errors }}</div>
@@ -15,18 +15,48 @@
       </div>
       <h2 class="section-title my-5">Monthly contribution amounts</h2>
       <p class="muted mb-5">
-        Choose subaccounts by entering their monthly amounts. A blank or zero amount leaves a type out. Editing this template does not change any assigned member plan.
+        Select an account, click Add account, then enter its monthly amount. Add or remove accounts to build this template. Editing this template does not change any assigned member plan.
       </p>
-      <div class="form-grid">
-        {% for field, fixed in form.contribution_rows %}
-          <div class="rounded-lg border border-slate-200 p-4" data-contribution-row>
-            {% include 'components/field.html' with field=field %}
+      <div class="mb-5" data-template-account-picker hidden>
+        <label class="field-label" for="template-account">Account to add</label>
+        <div class="flex flex-wrap items-end gap-3">
+          <select id="template-account"
+                  class="field-input flex-1"
+                  data-template-account-select>
+            <option value="">Select an account</option>
+            {% for row in form.template_account_rows %}<option value="{{ row.id }}">{{ row.amount.label }}</option>{% endfor %}
+          </select>
+          <button type="button"
+                  class="btn btn-secondary"
+                  data-template-account-add
+                  disabled>Add account</button>
+        </div>
+        <p class="field-help mt-2"
+           data-template-account-feedback
+           role="status"
+           aria-live="polite"></p>
+      </div>
+      <p class="muted mb-5" data-template-account-empty hidden>No accounts added yet. Select an account above to start.</p>
+      <div class="form-grid" data-template-account-rows>
+        {% for row in form.template_account_rows %}
+          <div class="rounded-lg border border-slate-200 p-4"
+               data-contribution-row
+               data-template-account-row="{{ row.id }}"
+               data-account-selected="{{ row.selected|yesno:'true,false' }}">
+            {% include 'components/field.html' with field=row.amount %}
             <label class="mt-3 flex items-center gap-3 text-sm font-medium text-slate-700"
-                   for="{{ fixed.id_for_label }}">{{ fixed }} {{ fixed.label }}</label>
+                   for="{{ row.fixed.id_for_label }}">{{ row.fixed }} {{ row.fixed.label }}</label>
             <p class="field-help">
               Set the amount here. A fixed amount is locked after saving and remains locked in assigned member plans.
             </p>
-            {% for error in fixed.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            {% for error in row.fixed.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            {% if not row.locked %}
+              <button type="button"
+                      class="text-link mt-3"
+                      data-template-account-remove
+                      aria-label="Remove {{ row.amount.label }}"
+                      hidden>Remove account</button>
+            {% endif %}
           </div>
         {% empty %}
           <p>Add an active subaccount first.</p>

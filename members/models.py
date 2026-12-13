@@ -1213,6 +1213,7 @@ class PaymentTransaction(LedgerTrackedModel):
         CONTRIBUTION = "contribution", "Monthly contribution"
         INTEREST = "interest", "Interest posting"
         WITHDRAWAL = "withdrawal", "Deposit withdrawal"
+        TRANSFER = "transfer", "Internal account transfer"
 
     source = models.CharField(
         max_length=16, choices=Source.choices, default=Source.MANUAL, editable=False
@@ -2730,4 +2731,11 @@ from .salary_report_models import (
     SalaryLoanInstruction,
     SalaryOtherInstruction,
     SalaryReportSubmission,
+)
+
+from .account_transfer_models import (
+    AccountTransfer,
+    AccountTransferPolicy,
+    AccountTransferEvent,
+    AccountTransferDocument,
 )

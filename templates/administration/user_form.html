@@ -126,6 +126,34 @@
              aria-live="polite"></p>
           {% for error in form.zonal_offices.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
         </div>
+        <div class="border-t border-slate-100 p-6">
+          <h3 class="field-label">Shared lager access</h3>
+          <p class="field-help mb-4">{{ form.lagers.help_text }}</p>
+          <p class="field-help mb-4">Maintenance officers already have access to their own lagers.</p>
+          <p class="field-help mb-4" data-lager-empty>Select a zonal office above to see its lagers.</p>
+          <div class="space-y-4">
+            {% for group in form.lager_groups %}
+              <fieldset class="rounded-xl border border-slate-200 p-4"
+                        data-lager-group
+                        data-office-id="{{ group.office.pk }}">
+                <legend class="px-2 text-sm font-semibold text-slate-800">
+                  {{ group.office.name }} · {{ group.office.district.name }}
+                </legend>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  {% for choice in group.choices %}
+                    <label for="{{ choice.id_for_label }}"
+                           class="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 p-3 text-sm font-medium">
+                      {{ choice.tag }}{{ choice.choice_label }}
+                    </label>
+                  {% endfor %}
+                </div>
+              </fieldset>
+            {% empty %}
+              <p class="field-help">No lagers are available. Add lagers in Organisation first.</p>
+            {% endfor %}
+          </div>
+          {% for error in form.lagers.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+        </div>
       </section>
       {% if account.is_superuser %}
         <div class="alert border-accent-100 bg-accent-50 text-accent-700">
@@ -161,7 +189,7 @@
           Meaningful protection.
         </h2>
         <p class="mt-3 text-xs leading-6 text-accent-700">
-          Select the user's branches, check their zonal offices, then enable the actions they need. Member and financial access requires the assigned branch, zonal office and ledger to match.
+          Select the user's branches, check their zonal offices, assign shared lagers, then enable the actions they need. Member and financial access requires the assigned branch, zonal office and lager to match.
         </p>
         <p class="mt-3 text-xs leading-6 text-accent-700">
           New accounts are workspace users. Administrator and Django staff flags are never changed by this form.

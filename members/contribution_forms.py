@@ -63,7 +63,9 @@ class RemainingAllocationForm(CurrencyInputMixin, forms.Form):
         ),
     )
 
-    def __init__(self, *args, member=None, user, receipt=None, **kwargs):
+    def __init__(
+        self, *args, member=None, user, receipt=None, extra_loan_ids=(), **kwargs
+    ):
         super().__init__(*args, **kwargs)
         choices = [
             (str(item.pk), item.name)
@@ -87,16 +89,21 @@ class RemainingAllocationForm(CurrencyInputMixin, forms.Form):
                     .select_related("child", "deposit_type")
                 )
         loans = member_loan_accounts(user, member) if member else []
-        if receipt and user.has_perm("members.add_loanrepayment"):
+        if (receipt or extra_loan_ids) and user.has_perm("members.add_loanrepayment"):
             from django.db.models import Q
             from .loan_services import visible_loans
 
             # A repeated submission must remain replayable after its loan settles.
             saved_ids = [
                 row["loan_account_id"]
-                for row in receipt.plan_snapshot.get("remaining_allocations", [])
+                for row in (
+                    receipt.plan_snapshot.get("remaining_allocations", [])
+                    if receipt
+                    else []
+                )
                 if row.get("loan_account_id")
             ]
+            saved_ids.extend(extra_loan_ids)
             loans = (
                 visible_loans(user)
                 .filter(member=member)

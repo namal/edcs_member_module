@@ -10,6 +10,7 @@
     <h1 class="page-title">{{ loan.reference }}</h1>
     <p class="muted mt-3">{{ loan.member }} · {{ loan.effective_status }} · Ledger {{ loan.ledger.reference }}</p>
   </div>
+  {% include 'loans/account_availability.html' %}
   <section class="card mb-6">
     <dl class="form-grid p-6">
       <div>
@@ -73,7 +74,7 @@
       </div>
     </dl>
   </section>
-  {% if loan.status == 'draft' %}
+  {% if loan.is_active and loan.status == 'draft' %}
     {% if perms.members.change_loanaccount or loan.is_migrated and perms.members.add_loanmigrationbatch or perms.members.add_loanaccount and loan.created_by_id == request.user.pk %}
       <form method="post"
             action="{% url 'loan_action' loan.pk %}"
@@ -139,7 +140,7 @@
       </details>
     {% endif %}
   {% endif %}
-  {% if loan.status == 'pending' and perms.members.approve_loanaccount %}
+  {% if loan.is_active and loan.status == 'pending' and perms.members.approve_loanaccount %}
     <form method="post"
           action="{% url 'loan_action' loan.pk %}"
           class="form-section">
@@ -164,7 +165,7 @@
       </div>
     </form>
   {% endif %}
-  {% if loan.status == 'approved' and not loan.is_migrated and perms.members.disburse_loanaccount %}
+  {% if loan.is_active and loan.status == 'approved' and not loan.is_migrated and perms.members.disburse_loanaccount %}
     <form method="post"
           action="{% url 'loan_action' loan.pk %}"
           class="form-section">
@@ -200,7 +201,7 @@
     </form>
   {% endif %}
   {% if loan.status == 'active' or loan.status == 'overdue' %}
-    {% if perms.members.add_loanrepayment %}
+    {% if loan.is_active and perms.members.add_loanrepayment %}
       <form method="post"
             action="{% url 'loan_action' loan.pk %}"
             class="form-section"
@@ -256,7 +257,7 @@
         </div>
       </form>
     {% endif %}
-    {% if perms.members.approve_loanaccount %}
+    {% if loan.is_active and perms.members.approve_loanaccount %}
       <details class="form-section">
         <summary class="section-title">Approve an additional recovery</summary>
         <form method="post"
@@ -285,7 +286,7 @@
         </form>
       </details>
     {% endif %}
-    {% if perms.members.reschedule_loanaccount %}
+    {% if loan.is_active and perms.members.reschedule_loanaccount %}
       <details class="form-section">
         <summary class="section-title">Request controlled rescheduling</summary>
         <form method="post"
@@ -333,7 +334,7 @@
       </details>
     {% endif %}
   {% endif %}
-  {% if perms.members.change_loanaccount and loan.status != 'settled' and loan.status != 'cancelled' %}
+  {% if loan.is_active and perms.members.change_loanaccount and loan.status != 'settled' and loan.status != 'cancelled' %}
     <details class="form-section">
       <summary class="section-title">Loan status action</summary>
       <form method="post" action="{% url 'loan_action' loan.pk %}" class="mt-4">
@@ -409,7 +410,7 @@
       <p class="mt-3">
         {{ amendment.period_months }} months · {{ amendment.interest_rate }}% · Starts {{ amendment.first_repayment_date }} · Requested by {{ amendment.created_by }} · {{ amendment.reason }}
       </p>
-      {% if amendment.status == 'pending' and perms.members.approve_loanaccount %}
+      {% if loan.is_active and amendment.status == 'pending' and perms.members.approve_loanaccount %}
         <form method="post" action="{% url 'loan_action' loan.pk %}" class="mt-4">
           {% csrf_token %}
           <input type="hidden" name="amendment_id" value="{{ amendment.pk }}">
@@ -461,6 +462,7 @@
                 </td>
                 <td>
                   {{ posting.reference }}
+                  <p class="field-help">{{ posting.source_label }}</p>
                   {% if posting.receipt_allocation and perms.members.view_paymenttransaction %}
                     <p>
                       <a class="text-link"

@@ -22,6 +22,10 @@ SENSITIVE = {
 }
 VOLATILE = {"updated_at", "last_login"}
 MODULES = {
+    "accounttransfer": ("accounttransfer", "Account-to-Account Transfer"),
+    "accounttransferevent": ("accounttransfer", "Account transfer decisions"),
+    "accounttransferdocument": ("accounttransfer", "Account transfer documents"),
+    "accounttransferpolicy": ("accounttransfer", "Account transfer policies"),
     **{
         name: ("salarydeductionreport", "Monthly salary deduction reports")
         for name in (

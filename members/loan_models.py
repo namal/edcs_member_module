@@ -168,6 +168,7 @@ class LoanAccount(LoanRecord):
     status = models.CharField(
         max_length=12, choices=Status.choices, default=Status.DRAFT
     )
+    is_active = models.BooleanField("Account enabled", default=True)
     approval_date = models.DateField(null=True, blank=True)
     approved_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -411,6 +412,7 @@ class LoanRepayment(LoanRecord, LedgerTrackedModel):
         choices=[
             ("disbursement", "Disbursement"),
             ("repayment", "Repayment received"),
+            ("reversal", "Approved repayment reversal"),
             ("waiver", "Approved interest waiver"),
             ("recovery", "Approved loan recovery"),
             ("reschedule", "Approved rescheduling"),
@@ -443,6 +445,23 @@ class LoanRepayment(LoanRecord, LedgerTrackedModel):
 
     def __str__(self):
         return f"{self.loan.reference} · {self.get_kind_display()} · {self.posted_on}"
+
+    @property
+    def source_module(self):
+        return self.details.get("source_module") or (
+            "receive_contribution"
+            if hasattr(self, "receipt_allocation")
+            else "member_loans"
+        )
+
+    @property
+    def source_label(self):
+        return {
+            "member_loans": "Member Loans",
+            "receive_contribution": "Receive Contribution",
+            "debit_credit": "Debit / Credit",
+            "account_transfer": "Account-to-Account Transfer",
+        }.get(self.source_module, "Member Loans")
 
     def save(self, *args, **kwargs):
         if self.pk:

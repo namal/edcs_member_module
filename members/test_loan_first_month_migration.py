@@ -67,4 +67,5 @@ class LoanFirstMonthMigrationTests(TransactionTestCase):
             self.assertEqual(preserved.interest, 125)
             self.assertEqual(preserved.closing_principal, 11000)
         finally:
-            MigrationExecutor(connection).migrate(current)
+            executor = MigrationExecutor(connection)
+            executor.migrate(executor.loader.graph.leaf_nodes())

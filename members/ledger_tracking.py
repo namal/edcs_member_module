@@ -14,6 +14,12 @@ ledger_actor = ContextVar("ledger_actor", default=None)
 
 # Model: member path, effective date, permission module, human-readable category.
 TRACKED = {
+    "accounttransfer": (
+        "member",
+        "transfer_date",
+        "accounttransfer",
+        "Account-to-Account Transfer",
+    ),
     "loanaccount": (
         "member",
         "migration_date",
@@ -112,6 +118,7 @@ FROZEN = {
     "fixloanentry",
 }
 DATED_POSTINGS = {
+    "accounttransfer",
     "loanrepayment",
     "paymenttransaction",
     "childdeposittransaction",
@@ -187,6 +194,10 @@ def snapshot_record(obj):
         account = account_obj.policy.payment_type.name
     if obj._meta.model_name == "loanrepayment":
         account = obj.loan.reference
+    if obj._meta.model_name == "accounttransfer":
+        account = (
+            f"{obj.snapshot.get('from_name', '')} → {obj.snapshot.get('to_name', '')}"
+        )
     if obj._meta.model_name in ("fixloanentry", "loanrepayment"):
         label = obj.get_kind_display()
     else:

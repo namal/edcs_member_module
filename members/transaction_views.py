@@ -236,7 +236,27 @@ def payment_transaction_form(request, pk=None):
             if entry is None and request.GET.get(key)
         },
     )
-    if request.method == "POST" and form.is_valid():
+    valid = request.method == "POST" and form.is_valid()
+    if valid and getattr(form, "loan_account", None) is not None:
+        from .account_transaction_services import post_loan_credit
+        from django.db import IntegrityError
+
+        try:
+            posted = post_loan_credit(request.user, form.cleaned_data)
+        except ValidationError as error:
+            form.add_error(None, " ".join(error.messages))
+        except IntegrityError:
+            form.add_error(
+                None,
+                "This posting conflicts with an existing entry. Check the loan history before retrying.",
+            )
+        else:
+            messages.success(
+                request, "Loan repayment credit saved in the member loan history."
+            )
+            return redirect("loan_account_detail", pk=posted.loan_id)
+        valid = False
+    if valid:
         saved = form.save(commit=False)
         is_child = isinstance(saved, ChildDepositTransaction)
         if is_child:
@@ -326,14 +346,13 @@ def payment_transaction_form(request, pk=None):
                 "Edit Journal entry"
                 if entry
                 else (
-                    "Correct with opposite entry"
-                    if correction
-                    else "Add Journal entry"
+                    "Correct with opposite entry" if correction else "Add Journal entry"
                 )
             ),
             "form": form,
             "entry": entry,
             "correction": correction,
+            "today": timezone.localdate(),
             "balance_summary": balance_summary,
             "selected_type_balance": (
                 next(

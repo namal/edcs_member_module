@@ -104,7 +104,8 @@ class FixedPaymentAmountTests(TestCase):
             plan.amounts.get(payment_type=self.fixed_type).amount, Decimal("400")
         )
 
-        first.delete()
+        first.is_active = False
+        first.save()
         self.assertFalse(
             self.plan_form(
                 instance=plan, **{f"amount_{self.fixed_type.pk}": "600"}

@@ -62,7 +62,10 @@
             </td>
             <td>{{ loan.member }}</td>
             <td>{{ loan.loan_name }}</td>
-            <td>{{ loan.effective_status }}</td>
+            <td>
+              {{ loan.effective_status }}
+              {% if not loan.is_active %}<span class="badge">Disabled</span>{% endif %}
+            </td>
             <td>{{ loan.amount|currency }}</td>
             <td>{{ loan.period_months }}</td>
             <td>{{ loan.interest_rate }}% {{ loan.rate_frequency }}</td>

@@ -2,6 +2,7 @@
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
+from .account_retention import DISABLE_ONLY_MODELS
 
 from .models import (
     Child,
@@ -20,6 +21,7 @@ from .models import (
     FixDepositWithdrawal,
     FixLoanEntry,
     Lager,
+    LedgerOfficerProfile,
     Member,
     OfficeLocation,
     OpeningBalance,
@@ -42,6 +44,7 @@ from .models import (
     LoanMigrationBatch,
     LoanDeductionBatch,
     SalaryDeductionReport,
+    AccountTransfer,
 )
 
 MODULES = (
@@ -124,6 +127,15 @@ MODULES = (
 )
 MODULES += ((AuditLog, "Audit Logs", "audit_logs", "audit_log", "lock"),)
 MODULES += (
+    (
+        AccountTransfer,
+        "Account-to-Account Transfer",
+        "account_transfers",
+        "account_transfer",
+        "arrow",
+    ),
+)
+MODULES += (
     (BoardApproval, "Board Approvals", "board_approvals", "board_approval", "check"),
 )
 MODULES += (
@@ -165,11 +177,13 @@ MODULES += (
 )
 LOAN_CUSTOM_PERMISSIONS = dict(LoanAccount._meta.permissions)
 CUSTOM_MODULE_PERMISSIONS = {
+    **dict(AccountTransfer._meta.permissions),
     **LOAN_CUSTOM_PERMISSIONS,
     **dict(SalaryDeductionReport._meta.permissions),
 }
 ACTIONS = ("view", "add", "change", "delete")
 MODULE_ACTIONS = {
+    AccountTransfer: ("view", "add", "change"),
     SalaryDeductionReport: ("view", "add"),
     LoanMaster: ("view", "add", "change"),
     LoanAccount: ("view", "add", "change"),
@@ -183,6 +197,13 @@ MODULE_ACTIONS = {
     MemberTransfer: ("view", "add"),
     MemberLedger: ("view", "add", "change"),
 }
+MODULE_ACTIONS.update(
+    {
+        model: ("view", "add", "change")
+        for model, *_ in MODULES
+        if model.__name__ in DISABLE_ONLY_MODELS
+    }
+)
 
 DISTRICT_LOOKUPS = {
     PaymentType: "branch_id",
@@ -210,6 +231,9 @@ DISTRICT_LOOKUPS = {
 
 # Every member-linked model uses the same current ledger ownership boundary.
 MEMBER_LOOKUPS = {
+    "accounttransfer": "member_id",
+    "accounttransferevent": "transfer__member_id",
+    "accounttransferdocument": "transfer__member_id",
     "membersalarydeduction": "member_id",
     "salarydeductionreportline": "member_id",
     "salaryloaninstruction": "line__member_id",
@@ -254,12 +278,16 @@ def assigned_lagers(user):
         return Lager.objects.none()
     if user.is_superuser:
         return Lager.objects.all()
+    if not (
+        LedgerOfficerProfile.objects.filter(user=user, epf_number__isnull=False)
+        .exclude(epf_number__regex=r"^\s*$")
+        .exists()
+    ):
+        return Lager.objects.none()
     return Lager.objects.filter(
-        maintenance_officer=user,
+        Q(maintenance_officer=user) | Q(access_profiles__user=user),
         zonal_office__in=accessible_zonal_offices(user),
-        maintenance_officer__is_active=True,
-        maintenance_officer__ledger_profile__epf_number__isnull=False,
-    ).exclude(maintenance_officer__ledger_profile__epf_number__regex=r"^\s*$")
+    ).distinct()
 
 
 def accessible_members(user):
@@ -511,6 +539,18 @@ def module_access(user):
                 "submit_salarydeductionreport",
             )
         )
+        can_review_transfers = model is AccountTransfer and any(
+            user.has_perm("members." + code)
+            for code in (
+                "approve_accounttransfer",
+                "reject_accounttransfer",
+                "submit_accounttransfer",
+                "reverse_accounttransfer",
+                "history_accounttransfer",
+                "export_accounttransfer",
+                "manage_accounttransferpolicy",
+            )
+        )
         can_manage_salary = model is SalaryDeductionReport and user.has_perm(
             "members.manage_salarydeductions"
         )
@@ -527,6 +567,7 @@ def module_access(user):
                     or can_review_status
                     or can_review_loans
                     or can_review_salary
+                    or can_review_transfers
                     else (
                         "salary_deduction_extra_list"
                         if can_manage_salary and not access["add"]
@@ -538,7 +579,8 @@ def module_access(user):
                 or can_review_status
                 or can_review_loans
                 or can_review_salary
-                or can_manage_salary,
+                or can_manage_salary
+                or can_review_transfers,
             }
         )
     return modules

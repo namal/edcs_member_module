@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+
+{% load static %}
+
+{% block content %}
+  {% include 'account_transfers/nav.html' %}
+  <h1 class="page-title mb-5">
+    {% if transfer %}
+      Edit draft {{ transfer.reference }}
+    {% else %}
+      New Account-to-Account Transfer
+    {% endif %}
+  </h1>
+  <form method="post"
+        enctype="multipart/form-data"
+        class="form-section"
+        data-account-transfer-form
+        data-accounts-url="{% url 'account_transfer_accounts' %}"
+        data-preview-url="{% url 'account_transfer_preview' %}">
+    {% csrf_token %}{{ form.operation_key }}
+    {% if form.errors %}
+      <div class="alert message-error">{{ form.non_field_errors }}{{ form.operation_key.errors }}</div>
+    {% endif %}
+    <div class="form-grid">
+      {% include 'components/field.html' with field=form.member %}
+      <div>
+        <p class="detail-label">Member Number</p>
+        <output data-transfer-member-number>{{ transfer.snapshot.member_no|default:'—' }}</output>
+      </div>
+      <div>
+        <p class="detail-label">Ledger Number</p>
+        <output data-transfer-ledger>{{ transfer.snapshot.ledger_number|default:'—' }}</output>
+      </div>
+      {% include 'components/field.html' with field=form.transfer_date %}
+      {% include 'components/field.html' with field=form.from_account %}
+      <div>
+        <p class="detail-label">Available transferable balance</p>
+        <output data-transfer-available>{{ transfer.snapshot.available_balance|default:'—' }}</output>
+      </div>
+      {% include 'components/field.html' with field=form.to_target %}
+      <div>
+        <p class="detail-label">Outstanding loan balance</p>
+        <output data-transfer-loan-outstanding>—</output>
+      </div>
+      {% include 'components/field.html' with field=form.amount %}
+      {% include 'components/field.html' with field=form.reason %}
+      {% include 'components/field.html' with field=form.initiated_by_edcs %}
+      {% include 'components/field.html' with field=form.authorization_reference %}
+      {% include 'components/field.html' with field=form.supporting_document %}
+      {% include 'components/field.html' with field=form.remarks %}
+      <div>
+        <p class="detail-label">Reference Number</p>
+        <p>{{ transfer.reference|default:'Automatically assigned when the draft is saved' }}</p>
+      </div>
+    </div>
+    <p class="field-help mt-4" data-transfer-status aria-live="polite">
+      Select source and destination accounts and enter the transfer amount. Saving creates a draft; it does not move money.
+    </p>
+    <div class="mt-4" data-transfer-summary hidden>
+      <p>
+        Source closing balance: LKR <output data-transfer-closing></output>
+      </p>
+    </div>
+    <div data-transfer-loan-panel hidden>
+      {% include 'contributions/loan_breakdown.html' with details=None hide_remaining=True amount_label='Transfer Amount' date_label='Transfer Date' %}
+    </div>
+    <div class="form-actions mt-5">
+      <button class="btn btn-primary">Save draft transfer</button>
+    </div>
+  </form>
+  <script src="{% static 'js/account-transfers.js' %}" defer></script>
+{% endblock %}

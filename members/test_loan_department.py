@@ -469,11 +469,12 @@ class LoanDepartmentTests(TestCase):
             self.record(account_number="ed-100")
         self.assertEqual(m.LoanAccount.objects.count(), 1)
 
-    def test_master_form_contains_only_id_name_and_rate(self):
+    def test_master_form_includes_availability_with_id_name_and_rate(self):
         from .loan_forms import LoanMasterForm
 
         self.assertEqual(
-            list(LoanMasterForm().fields), ["code", "name", "interest_rate"]
+            list(LoanMasterForm().fields),
+            ["code", "name", "interest_rate", "is_active"],
         )
         self.client.force_login(self.admin)
         response = self.client.post(
@@ -482,6 +483,7 @@ class LoanDepartmentTests(TestCase):
                 "code": " special ",
                 "name": "Special loan",
                 "interest_rate": "12.5",
+                "is_active": "on",
             },
         )
         self.assertRedirects(response, reverse("loan_master_list"))
@@ -562,6 +564,7 @@ class LoanDepartmentTests(TestCase):
                 "code": self.product.code,
                 "name": self.product.name,
                 "interest_rate": "10",
+                "is_active": "on",
                 "amount": "999",
                 "period_months": "999",
             },

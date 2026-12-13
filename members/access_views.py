@@ -112,7 +112,7 @@ def user_form(request, pk=None):
                     request,
                     saved_user,
                     CHANGE if pk is not None else ADDITION,
-                    "Saved user profile, roles, branch and zonal office assignments, and workspace access.",
+                    "Saved user profile, roles, branch, zonal office and shared lager assignments, and workspace access.",
                 )
                 if pk is None:
                     notify_user_created(request, saved_user)
@@ -125,6 +125,7 @@ def user_form(request, pk=None):
                 request, f"Access for {saved_user.username} has been saved."
             )
             return redirect("access_users")
+    permission_rows = form.permission_rows()
     return render(
         request,
         "administration/user_form.html",
@@ -133,7 +134,8 @@ def user_form(request, pk=None):
             "title": "Edit user" if pk is not None else "Create user",
             "form": form,
             "account": user,
-            "permission_rows": form.permission_rows(),
+            "permission_rows": permission_rows,
+            "permission_groups": form.permission_groups(permission_rows),
             "effective_access": module_access(user) if user else [],
         },
     )
@@ -211,6 +213,7 @@ def role_form(request, pk=None):
             request, "Role permissions have been saved for all assigned users."
         )
         return redirect("access_roles")
+    permission_rows = form.permission_rows()
     return render(
         request,
         "administration/role_form.html",
@@ -219,7 +222,8 @@ def role_form(request, pk=None):
             "title": "Edit role" if pk is not None else "Create role",
             "form": form,
             "role": role,
-            "permission_rows": form.permission_rows(),
+            "permission_rows": permission_rows,
+            "permission_groups": form.permission_groups(permission_rows),
         },
     )
 

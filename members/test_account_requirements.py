@@ -104,13 +104,54 @@ class AccountRequirementTests(TestCase):
         self.account.refresh_from_db()
         self.assertIsNotNone(self.account.interest_payable_sub_account_id)
 
-    def test_new_subaccount_requires_parent_and_branch(self):
+    def test_new_subaccount_requires_parent_and_defaults_to_all_branches(self):
         form = PaymentTypeForm(
             {"name": "Missing hierarchy", "sort_order": 0}, user=self.admin
         )
         self.assertFalse(form.is_valid())
         self.assertIn("account_type", form.errors)
-        self.assertIn("branch", form.errors)
+        self.assertNotIn("branch", form.errors)
+        self.assertTrue(form.fields["branch"].disabled)
+        self.assertTrue(form.fields["branch"].widget.is_hidden)
+        form = PaymentTypeForm(
+            {
+                "account_type": self.account.account_type_id,
+                "name": "Shared subaccount",
+                "sort_order": 0,
+                "branch": self.district.pk,
+            },
+            user=self.admin,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        shared = form.save()
+        self.assertIsNone(shared.branch_id)
+        response = self.client.get(reverse("payment_type_create"))
+        self.assertContains(response, "Legacy / all branches")
+        self.assertNotContains(response, '<select name="branch"')
+
+    def test_duplicate_shared_subaccounts_are_rejected_by_the_form(self):
+        form = PaymentTypeForm(
+            {
+                "account_type": self.account.account_type_id,
+                "name": self.account.name,
+                "sort_order": 0,
+            },
+            user=self.admin,
+        )
+        self.assertFalse(form.is_valid())
+
+    def test_new_shared_deposit_creates_a_shared_payable_subaccount(self):
+        parent = m.AccountType.objects.create(
+            name="Shared deposit family", create_interest_payable=True
+        )
+        form = PaymentTypeForm(
+            {"account_type": parent.pk, "name": "Shared main deposit", "sort_order": 0},
+            user=self.admin,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        account = form.save()
+        self.assertIsNone(account.branch_id)
+        self.assertIsNone(account.interest_payable_sub_account.branch_id)
 
     def test_same_subaccount_name_in_different_branches_is_supported(self):
         other = m.District.objects.get(code="KAN")

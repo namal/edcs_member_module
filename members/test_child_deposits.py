@@ -489,7 +489,9 @@ class ChildDepositTests(TestCase):
             ("child_deposit_status", self.foreign_deposit.pk),
         ):
             self.assertEqual(
-                self.client.get(reverse(name, args=[pk])).status_code, 404, name
+                self.client.get(reverse(name, args=[pk])).status_code,
+                403 if name in {"child_delete", "child_deposit_delete"} else 404,
+                name,
             )
         self.assertEqual(
             self.client.get(
@@ -585,7 +587,7 @@ class ChildDepositTests(TestCase):
         response = self.client.post(
             reverse("child_deposit_delete", args=[self.deposit.pk])
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 403)
         self.assertTrue(ChildDeposit.objects.filter(pk=self.deposit.pk).exists())
         url = reverse("child_entry_delete", args=[entry.pk])
         self.assertEqual(self.client.get(url).status_code, 403)

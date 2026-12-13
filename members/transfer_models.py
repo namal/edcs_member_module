@@ -31,6 +31,12 @@ class LedgerOfficerProfile(models.Model):
         blank=True,
         related_name="ledger_officers",
     )
+    lagers = models.ManyToManyField(
+        "members.Lager",
+        blank=True,
+        related_name="access_profiles",
+        verbose_name="shared lager access",
+    )
 
     class Meta:
         default_permissions = ()
@@ -98,6 +104,32 @@ def validate_zonal_office_assignments(
                 raise ValidationError(
                     "Reassign active ledgers before removing their zonal office from this officer."
                 )
+
+
+def validate_lager_assignments(
+    sender, instance, action, reverse, pk_set, using, **kwargs
+):
+    if action != "pre_add" or not pk_set:
+        return
+    from .models import Lager
+
+    profiles = LedgerOfficerProfile.objects.using(using).filter(
+        pk__in=pk_set if reverse else [instance.pk]
+    )
+    for profile in profiles.select_for_update().select_related("user"):
+        if not (profile.epf_number or "").strip():
+            raise ValidationError("Enter an EPF number before assigning shared lagers.")
+        lagers = Lager.objects.using(using).filter(
+            pk__in=[instance.pk] if reverse else pk_set
+        )
+        if lagers.exclude(
+            zonal_office__in=profile.zonal_offices.using(using).filter(
+                district__in=profile.user.assigned_districts.using(using).all()
+            )
+        ).exists():
+            raise ValidationError(
+                "Choose lagers in the user's assigned branches and zonal offices."
+            )
 
 
 class PermanentHistory(models.Model):
