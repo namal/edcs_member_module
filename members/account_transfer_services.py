@@ -360,7 +360,9 @@ def _reviewer(actor, steps, step, requester, reject=False, *, allow_admin=False)
 
 @transaction.atomic
 def save_draft(actor, *, pk=None, operation_key, document=None, **values):
-    permission(actor, "change_accounttransfer" if pk else "add_accounttransfer")
+    permission(
+        actor, "change_accounttransfer" if pk is not None else "add_accounttransfer"
+    )
     if set(values) != {
         "member",
         "transfer_date",
@@ -379,10 +381,10 @@ def save_draft(actor, *, pk=None, operation_key, document=None, **values):
     member = _member(actor, values["member"].pk)
     obj = (
         _get(actor, pk)
-        if pk
+        if pk is not None
         else m.AccountTransfer.objects.filter(operation_key=operation_key).first()
     )
-    if obj and not pk:
+    if obj and pk is None:
         if obj.requested_by_id != actor.pk or any(
             getattr(obj, key) != value for key, value in values.items()
         ):

@@ -459,6 +459,102 @@ class AccountTransferTests(TestCase):
             self.client.get(reverse("account_transfer_list")).status_code, 403
         )
 
+    def test_zero_id_edit_cannot_use_add_permission_or_create_a_draft(self):
+        self.operator.user_permissions.set(
+            Permission.objects.filter(
+                content_type__app_label="members", codename="add_accounttransfer"
+            )
+        )
+        actor = get_user_model().objects.get(pk=self.operator.pk)
+        self.client.force_login(actor)
+        self.assertEqual(
+            self.client.get(reverse("account_transfer_create")).status_code, 200
+        )
+        before = m.AccountTransfer.objects.count()
+        url = reverse("account_transfer_edit", args=[0])
+        for method in ("get", "post"):
+            with self.subTest(method=method):
+                self.assertEqual(getattr(self.client, method)(url).status_code, 403)
+        with self.assertRaises(PermissionDenied):
+            service.save_draft(actor, pk=0, operation_key=uuid4(), **self.values())
+        self.assertEqual(m.AccountTransfer.objects.count(), before)
+
+    def test_zero_id_edit_with_change_permission_reports_missing_record(self):
+        self.client.force_login(self.operator)
+        url = reverse("account_transfer_edit", args=[0])
+        for method in ("get", "post"):
+            with self.subTest(method=method):
+                self.assertEqual(getattr(self.client, method)(url).status_code, 404)
+        with self.assertRaises(m.AccountTransfer.DoesNotExist):
+            service.save_draft(
+                self.operator, pk=0, operation_key=uuid4(), **self.values()
+            )
+        self.assertFalse(m.AccountTransfer.objects.exists())
+
+    def test_staff_without_transfer_permissions_cannot_access_workflow_routes(self):
+        obj = self.draft()
+        self.operator.is_staff = True
+        self.operator.save(update_fields=["is_staff"])
+        self.operator.user_permissions.remove(
+            *Permission.objects.filter(codename__endswith="_accounttransfer"),
+            *Permission.objects.filter(codename="manage_accounttransferpolicy"),
+        )
+        self.client.force_login(self.operator)
+        for route, args in (
+            ("account_transfer_list", []),
+            ("account_transfer_history", []),
+            ("account_transfer_create", []),
+            ("account_transfer_edit", [obj.pk]),
+            ("account_transfer_detail", [obj.pk]),
+            ("account_transfer_settings", []),
+        ):
+            for method in ("get", "post"):
+                with self.subTest(route=route, method=method):
+                    self.assertEqual(
+                        getattr(self.client, method)(
+                            reverse(route, args=args)
+                        ).status_code,
+                        403,
+                    )
+
+    def test_view_permission_preserves_record_access_without_mutation_rights(self):
+        obj = self.draft()
+        self.operator.user_permissions.set(
+            Permission.objects.filter(
+                content_type__app_label="members", codename="view_accounttransfer"
+            )
+        )
+        self.client.force_login(self.operator)
+        for route, args in (
+            ("account_transfer_list", []),
+            ("account_transfer_detail", [obj.pk]),
+        ):
+            self.assertContains(
+                self.client.get(reverse(route, args=args)), obj.reference
+            )
+        for route, args in (
+            ("account_transfer_create", []),
+            ("account_transfer_edit", [obj.pk]),
+            ("account_transfer_settings", []),
+        ):
+            for method in ("get", "post"):
+                with self.subTest(route=route, method=method):
+                    self.assertEqual(
+                        getattr(self.client, method)(
+                            reverse(route, args=args)
+                        ).status_code,
+                        403,
+                    )
+        self.assertEqual(
+            self.client.post(
+                reverse("account_transfer_action", args=[obj.pk]), {"action": "submit"}
+            ).status_code,
+            403,
+        )
+        obj.refresh_from_db()
+        self.assertEqual(obj.status, "draft")
+        self.assertFalse(obj.source_entry_id)
+
     def test_full_instalment_payment_preserves_contract(self):
         before = list(
             self.loan.instalments.values_list("principal", "interest", "due_date")

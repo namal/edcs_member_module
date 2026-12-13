@@ -27,6 +27,34 @@ private-environment backups are under `/var/backups/member-module/`.
 
 ## Operations
 
+### Release on 13 December 2026
+
+Deployed the current local application, including the December banner, Sri Lanka
+clock and snowfall, account transfers, shared lager access and loan account
+availability. The transfer edit view and service now distinguish an omitted ID
+from ID `0`, so an invalid edit cannot fall back to add permission.
+
+Applied migrations `0054` through `0058` and collected the updated static assets.
+Before deployment, the migrations were rehearsed on a disposable copy of the live
+database. The 70 permission and account-transfer tests passed after the permission
+fix. Currency, contribution-balance and session JavaScript checks also passed.
+
+Backups and the deployed-file manifest are retained on AWS in
+`/var/backups/member-module/release-y_j1z19e/`:
+
+- `app-before.tar.gz`: previous application, collected assets and private settings.
+- `database.dump`: PostgreSQL custom-format backup taken with the app stopped,
+  immediately before the live update.
+- `rehearsal.dump`: database snapshot used for the migration rehearsal.
+- `release-manifest.json`: SHA-256 checksums of the 436 deployed runtime files.
+
+Deployment checks confirmed unchanged row counts in all 72 existing member tables
+and unchanged usernames and password hashes. The login page served successfully
+from Gunicorn, Nginx configuration validation passed, and the complaint homepage
+response hash was unchanged. The member jobs timer remains inactive. Cloudflare
+continues to challenge automated public HTTPS requests; application health was
+checked directly at the origin.
+
 Connect from the project root:
 
 ```bash

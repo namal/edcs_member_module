@@ -148,9 +148,14 @@ def transfer_list(request, history=False):
 @login_required
 def transfer_form(request, pk=None):
     service.permission(
-        request.user, "change_accounttransfer" if pk else "add_accounttransfer"
+        request.user,
+        "change_accounttransfer" if pk is not None else "add_accounttransfer",
     )
-    obj = get_object_or_404(service.visible(request.user), pk=pk) if pk else None
+    obj = (
+        get_object_or_404(service.visible(request.user), pk=pk)
+        if pk is not None
+        else None
+    )
     if obj and obj.status != "draft":
         raise PermissionDenied("Only draft transfers can be edited.")
     initial = (

@@ -125,12 +125,12 @@
             {% endblock %}
           </div>
         </div>
-        <div class="flex shrink-0 items-center gap-3">
-          <span class="hidden rounded-full border border-brand-100 bg-brand-50 px-3 py-1.5 text-[10px] font-semibold text-brand-700 sm:inline-flex">
+        <div class="flex shrink-0 items-center gap-3">Welcome,
+          <span class="hidden rounded-full border border-brand-100 bg-brand-50 px-3 py-1.5 text-[12px] font-semibold text-brand-700 sm:inline-flex">
             {% if request.user.is_superuser %}
               Administrator
             {% else %}
-              {{ request.user.username|default:'Guest' }} · Workspace access
+              Mr. {{ request.user.first_name|default:'Guest' }} {{ request.user.last_name|default:'Guest' }}
             {% endif %}
           </span>
           <div class="avatar h-9 w-9 border border-brand-100">{{ request.user.username|first|upper|default:'G' }}</div>

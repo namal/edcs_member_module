@@ -317,8 +317,8 @@ class WorkspacePermissionTests(TestCase):
     def test_edcs_cannot_edit_delete_or_open_any_master_module(self):
         self.grant("view_member", "add_member")
         for model, _, _, prefix, _ in MODULES:
-            if prefix in ("member_status", "board_approval"):
-                continue  # Request/review permission boundaries are covered in test_membership_status.
+            if prefix in ("member_status", "board_approval", "account_transfer"):
+                continue  # Workflow routes have dedicated permission tests.
             operations = (
                 ("edit", "delete")
                 if model is Member
@@ -374,8 +374,8 @@ class WorkspacePermissionTests(TestCase):
         self.user.is_staff = True
         self.user.save()
         for model, _, _, prefix, _ in MODULES:
-            if prefix in ("member_status", "board_approval"):
-                continue  # Request/review permission boundaries are covered in test_membership_status.
+            if prefix in ("member_status", "board_approval", "account_transfer"):
+                continue  # Workflow routes have dedicated permission tests.
             for operation in ("list", "create", "edit", "delete"):
                 args = (
                     [self.records[prefix].pk] if operation in ("edit", "delete") else []
@@ -391,8 +391,8 @@ class WorkspacePermissionTests(TestCase):
 
     def test_each_action_is_checked_independently_for_every_module(self):
         for model, _, _, prefix, _ in MODULES:
-            if prefix in ("member_status", "board_approval"):
-                continue  # Request/review permission boundaries are covered in test_membership_status.
+            if prefix in ("member_status", "board_approval", "account_transfer"):
+                continue  # Workflow routes have dedicated permission tests.
             model_name = model._meta.model_name
             for permission, allowed_operation in [
                 ("view", "list"),
@@ -440,8 +440,8 @@ class WorkspacePermissionTests(TestCase):
             )
         )
         for _, _, _, prefix, _ in MODULES:
-            if prefix in ("member_status", "board_approval"):
-                continue  # Request/review permission boundaries are covered in test_membership_status.
+            if prefix in ("member_status", "board_approval", "account_transfer"):
+                continue  # Workflow routes have dedicated permission tests.
             response = self.client.get(reverse(f"{prefix}_list"))
             self.assertContains(
                 response,
