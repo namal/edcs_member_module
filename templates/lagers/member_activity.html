@@ -82,6 +82,11 @@
                 <p>{{ row.member_name }}</p>
                 <a class="text-link"
                    href="{% url 'member_ledger_detail' row.ledger.pk %}">{{ row.ledger.reference }} · View activity</a>
+                {% if row.ledger.status == 'active' %}
+                  {% if perms.members.view_paymenttransaction or perms.members.view_childdeposit or perms.members.view_loanaccount or perms.members.view_fixdepositaccount %}
+                    <p><a class="text-link" href="{% url 'member_ledger_sheet' row.ledger.member_id %}">Member ledger sheet</a></p>
+                  {% endif %}
+                {% endif %}
               </td>
               <td>
                 {{ row.ledger.lager.code|default:'Unassigned' }}

@@ -36,6 +36,8 @@
     <div class="mb-5">
       <h2 class="section-title">{{ selected_member.member_no }} · {{ selected_member.full_name }}</h2>
       <p class="muted mt-2">Balance as of {{ as_of|date:'d M Y' }} · Monthly movement from {{ month_start|date:'d M Y' }}</p>
+      <a class="text-link mt-3 inline-block"
+         href="{% url 'member_ledger_sheet' selected_member.pk %}">Open current member ledger sheet with loans</a>
     </div>
     <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       <section class="card p-6">
@@ -94,7 +96,8 @@
             {% for row in accounts %}
               <tr>
                 <td>
-                  {{ row.payment_type_name }}
+                  <a class="text-link"
+                     href="{% url 'payment_transaction_list' %}?member={{ selected_member.pk }}&amp;payment_type={{ row.payment_type_id }}&amp;date_to={{ as_of|date:'Y-m-d' }}">{{ row.payment_type_name }}</a>
                   {% if not row.is_active %}(inactive){% endif %}
                 </td>
                 <td>

@@ -480,6 +480,35 @@ Repeated approval of the same financial review returns its existing batch. Per-a
 
 The existing scheduled processor remains responsible for automatic yearly calculation/posting and next-year draft calculations. Its already-configured starting-year and historical-rate review policy is retained; explicit `--from-year` remains the way to authorize processing earlier years. New tests are in `members.test_year_end` and verify original-data preservation, closing/opening equality, idempotency, stale reviews, atomic rollback, inactive/child accounts and non-January financial years.
 
+## Member ledger sheets
+
+Open **Reports → Member ledger sheets** to see every accessible member's account
+closing balances and loans payable. Search by member number, name or computer
+number, or filter by lager. Select a member to open their printable ledger sheet;
+the same link is available on member profiles, current ledger pages and lager
+member activity reports. CSV export includes all matching members and one row per
+visible account, across every page of the report.
+
+Select a member account to open its transaction statement with the saved opening
+amount, posted debits and credits, and running balance. Registered accounts with
+no postings show zero. Child accounts, member loans and deposit-secured loans have
+separate totals. The report uses today's posted balances and existing opening
+balance rules; unpaid contribution plans are not added to account balances.
+
+Select a member loan to see principal, interest and charges still payable, overdue
+amounts, remaining unpaid monthly instalments and the current repayment schedule.
+Users with **View Loan Repayment** also see dated payments, source and references,
+principal/interest splits, cash received or reversed, recorded repayments net of
+approved reversals, and interest waived separately. Partially paid and overdue
+monthly instalments remain in the remaining-month count. Disabled and settled
+issued loans retain their balances and history in the report.
+
+Access follows the existing branch, office and assigned lager scope. Each financial
+section requires its existing View permission; the report creates no financial
+postings, approvals or interest calculations and requires no database migration.
+Run `python manage.py test members.test_member_ledger_reports` for reconciliation,
+remaining months, repayment reversals, CSV safety and permission checks.
+
 ## Member balance inquiry
 
 Open **Member Balance** in the sidebar, or **Current balance** on a member profile. Select a member and month, then choose **Check balance**. The current month ends today; past months end on their last calendar day. Future months are rejected. This read-only module requires **Debit / Credit → View** and follows the user's current branch, office and assigned ledger access. No new database migration is required.

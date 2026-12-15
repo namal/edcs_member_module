@@ -1,5 +1,6 @@
 from django.urls import path
 from . import account_transfer_views
+from . import member_ledger_report_views
 from . import (
     registration_reports,
     salary_report_views,
@@ -25,6 +26,21 @@ from . import (
 )
 
 urlpatterns = [
+    path(
+        "reports/member-ledger-sheets/",
+        member_ledger_report_views.ledger_sheets,
+        name="member_ledger_sheets",
+    ),
+    path(
+        "reports/member-ledger-sheets/<int:pk>/",
+        member_ledger_report_views.member_sheet,
+        name="member_ledger_sheet",
+    ),
+    path(
+        "reports/member-ledger-sheets/<int:pk>/loans/<int:loan_pk>/",
+        member_ledger_report_views.loan_statement,
+        name="member_loan_statement",
+    ),
     path(
         "account-transfers/",
         account_transfer_views.transfer_list,

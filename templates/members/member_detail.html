@@ -57,6 +57,10 @@
       </p>
     </div>
     <div class="no-print flex flex-wrap gap-2">
+      {% if perms.members.view_paymenttransaction or perms.members.view_childdeposit or perms.members.view_loanaccount or perms.members.view_fixdepositaccount %}
+        <a class="btn btn-secondary"
+           href="{% url 'member_ledger_sheet' member.pk %}">Member ledger sheet</a>
+      {% endif %}
       <a class="btn btn-secondary"
          href="{% url 'member_audit' %}?member={{ member.pk }}">Audit history</a>
       {% if perms.members.view_memberledger %}

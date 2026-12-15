@@ -54,6 +54,7 @@ GROUPS = (
         "grid",
         (
             "member_reports",
+            "member_ledger_sheets",
             "registration_reports",
             "deposit_reports",
             "loan_reports",
@@ -125,6 +126,21 @@ def sidebar_groups(user, modules):
             item["label"] = ADD_LABELS.get(module["section"], module["label"])
         entries[item["section"]] = item
     if user.is_authenticated and user.is_active:
+        if any(
+            user.has_perm("members." + code)
+            for code in (
+                "view_paymenttransaction",
+                "view_childdeposit",
+                "view_loanaccount",
+                "view_fixdepositaccount",
+            )
+        ):
+            entries["member_ledger_sheets"] = dict(
+                section="member_ledger_sheets",
+                label="Member ledger sheets",
+                url="member_ledger_sheets",
+                icon="wallet",
+            )
         if user.has_perm("members.view_loanaccount"):
             entries["loan_finance"] = dict(
                 section="loan_finance",

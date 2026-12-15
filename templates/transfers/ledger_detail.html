@@ -23,6 +23,12 @@
       </p>
     </div>
     <div class="flex flex-wrap gap-3">
+      {% if ledger.status == 'active' %}
+        {% if perms.members.view_paymenttransaction or perms.members.view_childdeposit or perms.members.view_loanaccount or perms.members.view_fixdepositaccount %}
+          <a class="btn btn-secondary"
+             href="{% url 'member_ledger_sheet' ledger.member_id %}">Member ledger sheet</a>
+        {% endif %}
+      {% endif %}
       <a class="btn btn-secondary" href="{% url 'member_ledger_list' %}">All ledgers</a>
       {% if ledger.status == 'active' and not ledger.legacy_assignment_pending and perms.members.change_memberledger %}
         <a class="btn btn-secondary"

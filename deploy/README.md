@@ -27,6 +27,34 @@ private-environment backups are under `/var/backups/member-module/`.
 
 ## Operations
 
+### Member ledger reports release on 13 December 2026
+
+Deployed **Reports → Member ledger sheets**, the member account sheets and loan
+statements, their navigation links and updated styles (`edcs-27`). The release
+contains 442 runtime files. Database migration `0058` was already applied; no
+further migrations were needed.
+
+The feature passed 90 relevant regression tests and desktop/mobile Chrome checks
+before packaging. Staging checks on a disposable production database copy verified
+the member sheet, 11 account transaction statements, the loan statement and CSV
+export. Live report checks then passed in a read-only database transaction.
+
+Fresh backups and the deployed-file manifest are retained in
+`/var/backups/member-module/member-ledger-release-q29_yqb9/`:
+
+- `app-before.tar.gz`: application and collected assets before this update, plus
+  private server settings.
+- `database.dump`: custom-format database backup taken while the member app was
+  stopped, immediately before deployment.
+- `rehearsal.dump`: database snapshot used for staging checks.
+- `release-manifest.json`: SHA-256 checksums of all deployed runtime files.
+
+All 77 existing member-table row counts and existing user credentials were
+unchanged. The member service restarted successfully, the report route requires
+login, and the complaint homepage response hash was unchanged. Cloudflare still
+challenges automated public HTTPS checks; origin checks passed. The jobs timer
+remains inactive.
+
 ### Release on 13 December 2026
 
 Deployed the current local application, including the December banner, Sri Lanka

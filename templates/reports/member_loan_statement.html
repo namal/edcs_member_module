@@ -1,0 +1,192 @@
+{% extends 'base.html' %}
+
+{% load currency %}
+
+{% block content %}
+  <div class="mb-7 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <p class="eyebrow mb-2">Member loan statement · {{ member.member_no }}</p>
+      <h1 class="page-title">{{ loan.loan_name }} · {{ loan }}</h1>
+      <p class="muted mt-2">{{ member.full_name }} · {{ loan.get_status_display }} · {{ today|date:'d M Y' }}</p>
+    </div>
+    <div class="flex flex-wrap gap-3 no-print">
+      <a class="btn btn-secondary"
+         href="{% url 'member_ledger_sheet' member.pk %}">Member ledger sheet</a>
+      <a class="btn btn-secondary"
+         href="{% url 'loan_account_detail' loan.pk %}">Open loan account</a>
+      <button class="btn btn-secondary" id="print-profile" type="button">Print this page</button>
+    </div>
+  </div>
+  <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section class="card p-6">
+      <h2 class="detail-label">Total still payable</h2>
+      <p class="detail-value">LKR {{ loan.outstanding_total|currency }}</p>
+      <p class="field-help mt-2">
+        Principal {{ loan.outstanding_principal|currency }} + interest {{ loan.outstanding_interest|currency }} + charges {{ loan.outstanding_charges|currency }}
+      </p>
+    </section>
+    <section class="card p-6">
+      <h2 class="detail-label">Months remaining</h2>
+      <p class="detail-value">{{ progress.remaining_months }}</p>
+      <p class="field-help mt-2">Unpaid monthly instalments, including partial and overdue payments.</p>
+    </section>
+    <section class="card p-6">
+      <h2 class="detail-label">Monthly repayment</h2>
+      <p class="detail-value">LKR {{ loan.monthly_payment|currency }}</p>
+      <p class="field-help mt-2">First and final instalments follow the schedule below.</p>
+    </section>
+    <section class="card p-6">
+      <h2 class="detail-label">Overdue amount</h2>
+      <p class="detail-value">LKR {{ progress.overdue|currency }}</p>
+      <p class="field-help mt-2">Unpaid amounts due before {{ today|date:'d M Y' }}.</p>
+    </section>
+  </div>
+  <section class="form-section">
+    <h2 class="section-title mb-4">Loan repayment position</h2>
+    <dl class="form-grid">
+      <div>
+        <dt class="detail-label">Original loan amount</dt>
+        <dd>
+          LKR {{ loan.amount|currency }}
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">Agreed period</dt>
+        <dd>
+          {{ loan.period_months }} months
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">Repayment commencement</dt>
+        <dd>
+          {{ loan.first_repayment_date|date:'d M Y' }}
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">Earliest unpaid due date</dt>
+        <dd>
+          {{ progress.next_due|date:'d M Y'|default:'None' }}
+        </dd>
+      </div>
+      <div>
+        <dt class="detail-label">Last unpaid due date</dt>
+        <dd>
+          {{ progress.last_due|date:'d M Y'|default:'None' }}
+        </dd>
+      </div>
+      {% if not loan.is_active %}
+        <div>
+          <dt class="detail-label">Account availability</dt>
+          <dd>
+            Disabled · outstanding amounts remain payable
+          </dd>
+        </div>
+      {% endif %}
+    </dl>
+  </section>
+  {% if can_view_repayments %}
+    <section class="form-section">
+      <h2 class="section-title mb-4">Recorded repayments received</h2>
+      <dl class="form-grid">
+        <div>
+          <dt class="detail-label">Principal paid</dt>
+          <dd>
+            LKR {{ paid.principal|currency }}
+          </dd>
+        </div>
+        <div>
+          <dt class="detail-label">Interest paid</dt>
+          <dd>
+            LKR {{ paid.interest|currency }}
+          </dd>
+        </div>
+        <div>
+          <dt class="detail-label">Charges paid</dt>
+          <dd>
+            LKR {{ paid.charges|currency }}
+          </dd>
+        </div>
+        <div>
+          <dt class="detail-label">Total paid after reversals</dt>
+          <dd class="font-semibold">
+            LKR {{ paid.total|currency }}
+          </dd>
+        </div>
+        <div>
+          <dt class="detail-label">Interest waived</dt>
+          <dd>
+            LKR {{ paid.waived|currency }}
+          </dd>
+        </div>
+      </dl>
+      <p class="field-help mt-4">
+        These totals use received payments recorded in this app, less approved reversals. Imported opening balances are carried forward; waived interest is shown separately.
+      </p>
+    </section>
+    <section class="card mb-6">
+      <div class="card-heading">
+        <h2 class="section-title">Payments and loan transactions</h2>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date / transaction</th>
+              <th>Payment source / reference</th>
+              <th>Principal</th>
+              <th>Interest</th>
+              <th>Charges</th>
+              <th>Payment received / reversed</th>
+              <th>Closing principal after receipt</th>
+              <th>Recorded by</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for posting in page_obj %}
+              <tr>
+                <td>
+                  {{ posting.posted_on|date:'d M Y' }}
+                  <p class="field-help">{{ posting.get_kind_display }}</p>
+                </td>
+                <td>
+                  {{ posting.source_label }}
+                  <p>{{ posting.reference|default:'—' }}</p>
+                  {% if posting.receipt_allocation and perms.members.view_paymenttransaction %}
+                    <a class="text-link"
+                       href="{% url 'contribution_detail' posting.receipt_allocation.receipt_id %}">{{ posting.receipt_allocation.receipt.receipt_number }}</a>
+                  {% endif %}
+                  {% if posting.remarks %}<p class="field-help">{{ posting.remarks }}</p>{% endif %}
+                </td>
+                <td>{{ posting.principal|currency }}</td>
+                <td>{{ posting.interest|currency }}</td>
+                <td>{{ posting.charges|currency }}</td>
+                <td>{{ posting.cash_received|currency|default:'—' }}</td>
+                <td>
+                  {% if posting.details.breakdown %}
+                    {{ posting.details.breakdown.closing_principal|currency }}
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
+                <td>{{ posting.posted_by }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="8">No loan transactions recorded.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="no-print">{% include 'components/pagination.html' %}</div>
+    </section>
+  {% else %}
+    <p class="alert">Loan repayment transaction details require View Loan Repayment permission.</p>
+  {% endif %}
+  <section class="card mb-6">
+    <div class="card-heading">
+      <h2 class="section-title">Monthly repayment schedule</h2>
+    </div>
+    {% include 'loans/schedule.html' with rows=progress.schedule %}
+  </section>
+{% endblock %}
